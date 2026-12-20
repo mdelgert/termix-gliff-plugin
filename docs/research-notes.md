@@ -1,0 +1,42 @@
+# Research notes
+
+Upstream sources the 0.1.0 docs (AGENTS.md, ARCHITECTURE.md, PLAN.md) were checked against on 2026-12-20.
+Re-check against newer commits before relying on a detail.
+
+| Repo                                                                                      | Commit                                     | Commit date | Read                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Termix-SSH/Termix-Plugin-Template](https://github.com/Termix-SSH/Termix-Plugin-Template) | `e5421888d53488c7e2bdc3ce6df22e4b56ba15a3` | 2026-12-13  | whole repo (scaffold source)                                                                                                                                                                                                       |
+| [Termix-SSH/Termix](https://github.com/Termix-SSH/Termix)                                 | `b1b606b7927c24560fac49463da5380912a9a409` | 2026-12-11  | `packages/plugin-sdk/PLUGIN-GUIDE.md`, `schema/manifest.schema.json`, `src/backend.ts`, `scripts/authz/authz.schema.json`                                                                                                          |
+| [Termix-SSH/Termix-Registry](https://github.com/Termix-SSH/Termix-Registry)               | `86d982e1f7507cd14c86f7081fa2e3c7f9cbf2cc` | 2026-12-20  | `CONTRIBUTING.md`, `community/index.json`, `official/index.json`, `community-submission-schema.json`                                                                                                                               |
+| [Termix-SSH/Docs](https://github.com/Termix-SSH/Docs)                                     | `5e2d82767fababe0b032a87a77e6f1edf932832e` | 2026-12-20  | `develop/community-registry.md`, `releasing.md`, `manifest.md`, `http-and-websockets.md`                                                                                                                                           |
+| [Termix-SSH/Plugin-Remote-Desktop](https://github.com/Termix-SSH/Plugin-Remote-Desktop)   | `c03bf1b3c55fb6d28a78252cd34df5ec6337ff91` | 2026-12-13  | `manifest.json` (`contributes.protocols`), `src/frontend/rustdesk-video.ts`, `src/frontend/index.tsx`                                                                                                                              |
+| [omacom/gliff](https://github.com/omacom/gliff)                                           | `09b7686aaa3015b0e3f14d027a11111f3de74e59` | 2026-12-17  | `README.md`, `docs/architecture.md`, `crates/gliff-proto/src/{frame.rs,msg.rs,cbor.rs,chroma.rs}`, `crates/gliff-transport/src/ssh.rs`, `crates/gliff-server/src/{main.rs,session.rs}`, `crates/hypr-input/src/{lib.rs,keymap.rs}` |
+
+Versions seen: `@termix-ssh/plugin-sdk` 2.13.1 (plugin API 2.9.0); gliff workspace 0.5.1 (MIT).
+
+## Findings that differ from the original project brief
+
+- `ssh.rs` also adds `-o StrictHostKeyChecking=accept-new` when the user's ssh config leaves host key checking
+  at its default, and runs a configurable `server_bin` (default `gliff-server`). The plugin must not copy
+  `accept-new`; Termix's own host key checks apply.
+- `--connect` is a dev flag of the `gliff` client, not of `gliff-server`. The server has `--listen` (dev,
+  unauthenticated, loopback unless `--allow-remote`).
+- `MAX_FRAME_PAYLOAD` (128 MiB, main + aux keyframe) exists alongside `MAX_PAYLOAD` (64 MiB per payload).
+- `--stdio` refuses to run when stdout is a terminal, so the exec channel must not request a PTY.
+- A client advertising only `Single420` is served Single420 by the server (`session.rs`); `--low-bandwidth`
+  is not needed for that. The server requires H264 in `codecs` and Dual420 or Single420 in `chroma`.
+- `extradata` is sent empty; SPS/PPS ride in-band on every keyframe (Annex B).
+- `ServerMsg` also has `ClipboardAck` 10, `ClipboardAbort` 11 and `Ping` 12; `StreamConfig` has
+  `view_width`, `view_height` and `fps_cap`.
+- The plugin template's `npm run validate` checks `dist/`, so it must run after `npm run build`.
+- PLUGIN-GUIDE's "What a plugin is" section still says the frontend runs "in the same page as Termix" and
+  "There is no sandbox", while its "Frames (API 2)" and "The plugin process (API 2)" sections describe
+  sandboxed frames and a separate plugin process for Termix 26.11.2+. These docs follow the API 2 sections.
+- `ssh:connect` with an API 2 process: the guide documents `forwardOut` streams on the proxied client but not
+  long-lived `exec` streams; flagged as open question 1 in ARCHITECTURE.md.
+
+## Existing-plugin check (re-run 2026-12-20)
+
+`gh search repos "termix gliff"`: 0. `gh search repos gliff --owner Termix-SSH`: 0. `gh search issues gliff
+--owner Termix-SSH`: 0. `gh search issues termix --repo omacom/gliff`: 0. Registry indexes: 80 official,
+18 community, none gliff.

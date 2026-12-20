@@ -1,0 +1,97 @@
+# Plan
+
+Pick the first unchecked task in the lowest unfinished phase. Do one task per branch/PR, tick it here in the
+same PR, and run the checks in AGENTS.md "Before finishing any task". Read [ARCHITECTURE.md](ARCHITECTURE.md)
+first. Each task should leave the plugin passing every check.
+
+## Phase 0: Project scaffold
+
+- [x] Copy Termix-Plugin-Template (workflows, husky, commitlint, prettier, tsconfig, vitest, LICENSE, authz.json,
+      locales, docs) and set the identity: id `gliff`, package `termix-plugin-gliff`, version 0.1.0
+- [x] Replace the hello-world example with a placeholder tab; drop the example table, routes, setting and
+      operations; capabilities reduced to `ui:surface`
+- [x] `npm test`, `typecheck`, `build`, `validate`, `format:check`, `migrations --check` pass
+- [x] AGENTS.md, ARCHITECTURE.md, PLAN.md, README.md, docs/research-notes.md written
+
+## Phase 1: Minimal valid plugin
+
+- [ ] Re-run every check from a clean `npm ci`; confirm CI (`.github/workflows/ci.yml`) passes on GitHub once
+      the repo is pushed
+- [ ] Decide tab vs host protocol: try `contributes.protocols` + `app.registerHostProtocol({ id: "gliff", ... })`
+      the way Plugin-Remote-Desktop does (`src/frontend/index.tsx`), so a host can be opened "with gliff";
+      keep the rail tab only if protocols don't fit (gliff rides the host's SSH login, it has no port of its own)
+- [ ] Session tab shell (UI only, no network): host picker or host-bound tab, connect button, status line,
+      empty canvas area; all strings in `locales/en.json`; frame tests (`checkFrameApp`, `checkFrameViews`) pass
+- [ ] Add `network:serve`, `ssh:connect`, `credentials:use` to the manifest (CHANGELOG `### Added` notes why)
+- [ ] Backend route `GET /plugin-api/gliff/hosts/:hostId/server` that reports whether `gliff-server` exists:
+      `ctx.ssh.exec(hostId, "command -v gliff-server", { timeoutMs: 10000, maxOutputBytes: 4096 })` (a fixed
+      string; if a path ever becomes configurable, pass it through `shellQuote()`); answers
+      `{ installed, path?, version? }` (optionally `gliff-server --version`); maps `HOST_KEY_UNVERIFIED` /
+      `HOST_KEY_CHANGED` to a clear 409 with the core message
+- [ ] That route: `ctx.rbac.require("use")`, `ctx.hosts.checkAccess(hostId, "connect")`, `@openapi` block,
+      `authz.json` entry (`resource: { kind: "host", min: "connect" }`), tests with `createMockCtx` including:
+      no permission → 403, no host access → 403/404, installed, not installed, SSH error
+- [ ] Frontend: "Check host" button calling the route; localized result and error messages; tests
+- [ ] Update docs/index.md, README status, AGENTS.md "About this plugin"; bump to 0.2.0 on a `dev-0.2.0` branch
+
+## Phase 2: SSH / gliff-server connection and bridge
+
+- [ ] Spike (answer ARCHITECTURE open question 1): from the plugin process, `ctx.ssh.connect` then
+      `client.exec("gliff-server --stdio", { pty: false })`; confirm a binary duplex stream with backpressure
+      and separate stderr works across the API 2 boundary. Record the result in ARCHITECTURE.md
+- [ ] Decide TS vs WASM for the protocol (default: TS) and record the decision in ARCHITECTURE.md
+- [ ] `src/shared/gliff/frame.ts`: header encode/decode, incremental reader over chunked input,
+      `MAX_FRAME_BODY` / `MAX_PAYLOAD` / `MAX_FRAME_PAYLOAD` enforcement; unit tests incl. split and oversized
+      frames
+- [ ] `src/shared/gliff/cbor.ts`: minimal CBOR encode/decode for the types gliff uses (uint, negative int,
+      bytes, text, array, null, bool, float32/64), or an audited npm dependency (check lockfile rules); tests
+- [ ] `src/shared/gliff/messages.ts`: typed `ClientMsg` / `ServerMsg` for protocol v1 from
+      `crates/gliff-proto/src/msg.rs`, skipping unknown messages and handling optional fields like upstream
+- [ ] Golden fixtures: generate frames with the real Rust encoder (a tiny test binary or `gliff-probe`
+      capture, run outside this repo) and commit them under `tests/fixtures/` with the upstream SHA; decode
+      tests against them
+- [ ] Handshake logic (pure, testable): send `Hello{version 1, keymap "", caps{codecs [H264], max size,
+chroma [Single420], features []}}`; handle `HelloAck`, answer `Ping` with `Pong` first, read
+      `StreamConfig`; map `Error` codes (fatal 1–255, 256 retry, 257 ended by host)
+- [ ] Socket `WS /plugin-ws/gliff/session` via `ctx.ws.route`: auth + `checkAccess(hostId, "connect")` +
+      `conn.isDataUnlocked()` per message; open the exec channel with allow-listed, shell-quoted flags
+      (`--output`, `--headless`, `--low-bandwidth`, `--video`, `--capture`, `--bitrate`); relay whole gliff
+      frames; capped stderr; `@openapi`-style docs comment; `authz.json` WS entry
+- [ ] Cleanup: socket close / deactivate / login end → `Bye`, close channel, `dispose()`; registered with
+      `ctx.disposables`; per-user session cap; tests for each path
+- [ ] Backend tests with a fake exec stream replaying fixture frames
+
+## Phase 3: Video, input and UI
+
+- [ ] WebCodecs: parse SPS for the `avc1.*` codec string, `VideoDecoder.isConfigSupported`,
+      `optimizeForLatency`; decode Annex B `VideoFrame` payloads; draw to canvas; "unsupported browser" message
+- [ ] `FrameAck` after each decoded output; `RequestKeyframe` after decode errors or queue overflow (see
+      Remote Desktop `rustdesk-video.ts` for the drop-until-keyframe pattern)
+- [ ] Chroma strategy: ship Single420; separate investigation task for Dual420 WebGL recombine
+- [ ] Resize: `Resize{width, height, scale}` from the canvas size and `devicePixelRatio` (headless mode);
+      letterbox for mirrored outputs using `view_width/view_height`
+- [ ] Keyboard: `KeyboardEvent.code` → evdev keycode table (tested), focus capture, a release-hotkey,
+      `Locks` when the server lists `lock-state`
+- [ ] Pointer: motion in logical coordinates (`scale_milli`), buttons → evdev `BTN_*`, wheel → `PointerAxis`
+      (discrete + stop)
+- [ ] Cursor: `CursorShape` ARGB → `ImageData`/CSS cursor cache, `CursorPos` overlay
+- [ ] Reconnect with backoff on non-fatal errors and socket drops; never on 1–255 or 257
+- [ ] Text clipboard both ways behind a user action (offer/request/data/ack), off by default; respect frame
+      clipboard rules
+- [ ] Stats overlay (fps, bitrate, pipeline, chroma, RTT from Ping/Pong)
+- [ ] Error messages for: gliff-server missing, `ERROR_SETUP` (no Hyprland session), version mismatch,
+      `HOST_KEY_UNVERIFIED` / `HOST_KEY_CHANGED` (shown as core sends them), decoder unsupported
+
+## Phase 4: Packaging, tests and release
+
+- [ ] `npm run pack` → `gliff-<version>.tmxplug`; install on a Termix dev server with
+      `npx termix-plugin dev --server <url> --key <tmx_...>` (key from the environment, never committed)
+- [ ] Manual test against a real Hyprland host with gliff-server (GPU and `--video cpu`), behind a jump host,
+      with an untrusted host key
+- [ ] Run the authz table locally (`node ../Termix/scripts/authz/run.mjs ...`)
+- [ ] Complete `docs/` (index, setup on the remote host, troubleshooting), README, CHANGELOG
+- [ ] Make the repo public — only when Matthew decides; fix the `repository`/`docs` URLs to the real owner
+      first; enable immutable releases
+- [ ] Release workflow `dry-run` from `dev-X.Y.Z`, then beta/stable when approved
+- [ ] Community registry submission (`community/plugins/gliff.json`, see AGENTS.md) — do not submit without
+      Matthew's explicit approval
