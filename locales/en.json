@@ -1,0 +1,18 @@
+{
+  "plugin": {
+    "name": "gliff",
+    "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version only adds a placeholder tab."
+  },
+  "tab": {
+    "title": "gliff",
+    "heading": "gliff remote desktop",
+    "status": "Not connected. Remote gliff sessions are not built yet; this tab is a placeholder.",
+    "about": "gliff streams a Hyprland session over SSH. A later version will connect to gliff-server on your hosts through Termix."
+  },
+  "permissions": {
+    "use": {
+      "title": "Use gliff",
+      "description": "Open the gliff tab."
+    }
+  }
+}

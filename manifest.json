@@ -1,0 +1,47 @@
+{
+  "id": "gliff",
+  "name": "gliff",
+  "version": "0.1.0",
+  "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version only adds a placeholder tab.",
+  "author": {
+    "name": "Matthew Elgert"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/mdelgert77-prog/termix-gliff-plugin",
+  "docs": "https://github.com/mdelgert77-prog/termix-gliff-plugin/tree/main/docs",
+  "category": "Terminal",
+  "icon": "Monitor",
+  "features": [
+    "A gliff tab opened from the sidebar (placeholder; no remote sessions yet)"
+  ],
+  "env": [],
+  "engine": {
+    "termix": ">=26.11.2-0",
+    "api": "^2.0.0"
+  },
+  "capabilities": ["ui:surface"],
+  "sandbox": {
+    "schedules": [],
+    "events": []
+  },
+  "contributes": {
+    "tabs": [
+      {
+        "id": "gliff",
+        "titleKey": "tab.title",
+        "icon": "Monitor",
+        "openFrom": ["rail"]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "use",
+        "titleKey": "permissions.use.title",
+        "descriptionKey": "permissions.use.description",
+        "defaultRoles": ["admin", "user"]
+      }
+    ]
+  },
+  "locales": "locales",
+  "platforms": ["linux", "win32", "darwin"]
+}
