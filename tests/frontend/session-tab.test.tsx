@@ -1,0 +1,347 @@
+import { stubClientSession } from "./stub-protocol";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  renderWithApp,
+  type RenderedPluginApp,
+} from "@termix-ssh/plugin-sdk/testing";
+import type { PluginManifest } from "@termix-ssh/plugin-sdk/manifest";
+import * as plugin from "../../src/frontend/index";
+import { setApp } from "../../src/frontend/runtime";
+import manifestJson from "../../manifest.json";
+import locales from "../../locales/en.json";
+import { ChromaMode, Codec, VideoPipeline } from "../../src/shared/gliff/types";
+import type { ClientSessionEvent } from "../../src/shared/gliff/types";
+import { FakeSocket, KEYFRAME, picture } from "./player/fakes";
+
+const manifest = manifestJson as unknown as PluginManifest;
+const HOST = {
+  id: "7",
+  name: "desk",
+  ip: "10.0.0.7",
+  port: 22,
+  enableSsh: true,
+};
+
+let rendered: RenderedPluginApp | null = null;
+let sockets: FakeSocket[];
+let wsRequests: string[];
+
+beforeAll(() => {
+  const proto = Element.prototype as unknown as Record<string, unknown>;
+  proto.scrollIntoView ??= () => {};
+  proto.hasPointerCapture ??= () => false;
+  proto.releasePointerCapture ??= () => {};
+});
+
+beforeEach(() => {
+  // jsdom has no 2D canvas; the player draws only when it has a context.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    null as never,
+  );
+  sockets = [];
+  wsRequests = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeSocket {
+      constructor(
+        public url: string,
+        public protocols?: string[],
+      ) {
+        super();
+        sockets.push(this);
+      }
+    },
+  );
+});
+
+afterEach(async () => {
+  await rendered?.deactivate();
+  rendered = null;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  setApp(null);
+});
+
+async function renderHostTab() {
+  rendered = await renderWithApp(plugin, { manifest, locales, hosts: [HOST] });
+  // Give the tab a socket source, as the shell's app has.
+  const real = (await import("../../src/frontend/runtime")).getApp();
+  setApp({
+    ...(real as object),
+    wsUrl: async (path: string) => {
+      wsRequests.push(path);
+      return {
+        url: `ws://termix.test/plugin-ws/gliff${path}`,
+        protocols: ["tok"],
+      };
+    },
+  } as never);
+  rendered.renderTab("gliff", { isVisible: true, host: HOST });
+}
+
+let decoderOutputs: Array<(p: unknown) => void>;
+
+function stubWebCodecs() {
+  decoderOutputs = [];
+  vi.stubGlobal(
+    "VideoDecoder",
+    Object.assign(
+      class {
+        state = "unconfigured";
+        decodeQueueSize = 0;
+        constructor(init: { output: (p: unknown) => void }) {
+          decoderOutputs.push(init.output);
+        }
+        configure() {}
+        decode(chunk: { timestamp: number }) {
+          decoderOutputs.at(-1)!(picture(chunk.timestamp));
+        }
+        close() {}
+      },
+      { isConfigSupported: async () => ({ supported: true }) },
+    ),
+  );
+  vi.stubGlobal(
+    "EncodedVideoChunk",
+    class {
+      constructor(init: object) {
+        Object.assign(this, init);
+      }
+    },
+  );
+}
+
+describe("session tab", () => {
+  it("explains a browser with no WebCodecs", async () => {
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    const error = await screen.findByTestId("gliff-error");
+    expect(error.textContent).toBe(locales.session.errors.noWebCodecs);
+    expect(screen.getByRole("status").textContent).toBe(locales.status.error);
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("opens the relay socket for the host and shows connecting", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    expect(wsRequests).toEqual(["/session"]);
+    const socket = sockets[0] as FakeSocket & {
+      url: string;
+      protocols?: string[];
+    };
+    expect(socket.url).toBe("ws://termix.test/plugin-ws/gliff/session");
+    expect(socket.protocols).toEqual(["tok"]);
+    socket.open();
+    expect(socket.controls).toEqual([{ type: "open", v: 1, hostId: 7 }]);
+    expect(screen.getByRole("status").textContent).toBe(
+      locales.status.connecting,
+    );
+    const disconnect = screen.getByRole("button", {
+      name: locales.tab.disconnect,
+    });
+    fireEvent.click(disconnect);
+    expect(socket.closed).toBe(1000);
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(locales.status.ended),
+    );
+    expect(
+      screen.getByRole("button", { name: locales.tab.connect }),
+    ).toBeTruthy();
+  });
+
+  it("shows a host key refusal exactly as core worded it, without retrying", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const message =
+      "The host key for desk is not trusted yet. Open a terminal to it once.";
+    sockets[0].open();
+    sockets[0].control({ type: "error", code: "host_key_unverified", message });
+    sockets[0].drop();
+    const error = await screen.findByTestId("gliff-error");
+    expect(error.textContent).toBe(message);
+    expect(screen.getByRole("status").textContent).toBe(locales.status.error);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("explains a missing gliff-server", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    sockets[0].control({
+      type: "error",
+      code: "server_missing",
+      message: "exit 127",
+    });
+    sockets[0].drop();
+    expect((await screen.findByTestId("gliff-error")).textContent).toBe(
+      locales.session.errors.server_missing,
+    );
+  });
+
+  it("keeps the clipboard off until the switch is flipped, then offers buttons", async () => {
+    await renderHostTab();
+    expect(
+      screen.queryByRole("button", { name: locales.session.clipboard.send }),
+    ).toBeNull();
+    fireEvent.click(
+      await screen.findByRole("switch", {
+        name: locales.session.clipboard.toggle,
+      }),
+    );
+    const send = await screen.findByRole("button", {
+      name: locales.session.clipboard.send,
+    });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: locales.session.clipboard.get,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it("does not show the stats overlay while not streaming", async () => {
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("switch", { name: locales.session.stats.toggle }),
+    );
+    expect(screen.queryByTestId("gliff-stats")).toBeNull();
+  });
+
+  it("plays a stream: streaming status, capture hints and the stats overlay", async () => {
+    stubWebCodecs();
+    const script: ClientSessionEvent[][] = [
+      [
+        {
+          type: "ready",
+          helloAck: {
+            type: "HelloAck",
+            version: 1,
+            session: { headless: false, output: "DP-1" },
+            outputs: [],
+            features: [],
+          },
+        },
+        {
+          type: "streamConfig",
+          config: {
+            type: "StreamConfig",
+            codec: Codec.H264,
+            chroma: ChromaMode.Single420,
+            pipeline: VideoPipeline.Cpu,
+            width: 1280,
+            height: 720,
+            scaleMilli: 1000,
+            extradata: new Uint8Array(),
+            viewWidth: 1280,
+            viewHeight: 720,
+            fpsCap: 60,
+          },
+        },
+      ],
+      [
+        {
+          type: "video",
+          frame: {
+            type: "VideoFrame",
+            frameId: 1,
+            ptsUs: 0,
+            keyframe: true,
+            damage: [],
+            dataLen: KEYFRAME.length,
+            auxLen: 0,
+          },
+          data: KEYFRAME,
+          aux: new Uint8Array(),
+        },
+      ],
+    ];
+    stubClientSession(() => {
+      let ready = false;
+      return {
+        get ready() {
+          return ready;
+        },
+        hello: () => new Uint8Array([1]),
+        receive: () => {
+          const events = script.shift() ?? [];
+          if (events.some((e) => e.type === "ready")) ready = true;
+          return { events, send: [] };
+        },
+      };
+    });
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("switch", { name: locales.session.stats.toggle }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0];
+    socket.open();
+    socket.control({ type: "status", phase: "relaying" });
+    socket.binary(new Uint8Array([1]));
+    socket.binary(new Uint8Array([2]));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        locales.status.streaming,
+      ),
+    );
+    expect(screen.getByText(locales.session.clickToCapture)).toBeTruthy();
+    expect(screen.queryByText(locales.tab.canvasEmpty)).toBeNull();
+
+    const canvas = screen
+      .getByTestId("gliff-video-area")
+      .querySelector("canvas")!;
+    expect(canvas.width).toBe(1280);
+    canvas.focus();
+    await waitFor(() =>
+      expect(screen.getByText(locales.session.captured)).toBeTruthy(),
+    );
+    canvas.blur();
+    await waitFor(() =>
+      expect(screen.getByText(locales.session.released)).toBeTruthy(),
+    );
+
+    const overlay = await screen.findByTestId(
+      "gliff-stats",
+      {},
+      { timeout: 3000 },
+    );
+    expect(overlay.textContent).toContain("1280×720");
+    expect(overlay.textContent).toContain(locales.session.pipeline.cpu);
+    expect(overlay.textContent).toContain(locales.session.chroma.single420);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.tab.disconnect }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(locales.status.ended),
+    );
+  });
+});

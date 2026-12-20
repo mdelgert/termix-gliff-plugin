@@ -1,6 +1,7 @@
 import { Monitor } from "lucide-react";
 import type { TermixApp } from "@termix-ssh/plugin-sdk/frontend";
 import { GliffTab } from "./GliffTab.js";
+import { setApp } from "./runtime.js";
 
 export const TAB_ID = "gliff";
 
@@ -12,6 +13,8 @@ export const TAB_ID = "gliff";
  * context menu) for that host, or from the sidebar with a host picker.
  */
 export function activate(app: TermixApp): void {
+  setApp(app);
+  app.onDispose(() => setApp(null));
   app.registerRailItem({
     id: TAB_ID,
     icon: Monitor,

@@ -12,9 +12,9 @@
     "check": "Check host",
     "checking": "Checking…",
     "connect": "Connect",
-    "connectSoon": "Streaming is not built yet. A later version connects to gliff-server here.",
     "canvasEmpty": "No session",
-    "about": "gliff streams a Hyprland desktop over SSH. The host needs Hyprland running for your user and gliff-server on the PATH of non-interactive SSH sessions."
+    "about": "gliff streams a Hyprland desktop over SSH. The host needs Hyprland running for your user and gliff-server on the PATH of non-interactive SSH sessions.",
+    "disconnect": "Disconnect"
   },
   "status": {
     "idle": "Not connected",
@@ -48,6 +48,63 @@
     "use": {
       "title": "Use gliff",
       "description": "Open the gliff tab and check hosts for gliff-server over SSH."
+    }
+  },
+  "session": {
+    "captured": "Keyboard captured. Press Shift+Escape to release it.",
+    "released": "Keyboard released. Click the picture to capture it again.",
+    "clickToCapture": "Click the picture to send keys and clicks to the remote.",
+    "reconnectIn": "Reconnecting (attempt {{attempt}} of {{max}}) in {{seconds}} s…",
+    "stats": {
+      "toggle": "Show stream statistics",
+      "line": "{{fps}} fps · {{mbit}} Mbit/s · {{width}}×{{height}} · {{pipeline}} · {{chroma}} · RTT {{rtt}}",
+      "rttNone": "–",
+      "dropped": "{{count}} dropped"
+    },
+    "pipeline": {
+      "gpu": "GPU encode",
+      "cpu": "CPU encode",
+      "unknown": "encoder ?"
+    },
+    "chroma": {
+      "native444": "4:4:4",
+      "dual420": "4:4:4 (dual)",
+      "single420": "4:2:0"
+    },
+    "clipboard": {
+      "toggle": "Share text clipboard",
+      "hint": "Off by default. Nothing leaves your clipboard until you click Send, and the remote can only read what you offer.",
+      "send": "Send my clipboard",
+      "get": "Get remote clipboard",
+      "copy": "Copy received text",
+      "sent": "Offered your clipboard text to the remote.",
+      "received": "Remote text copied to your clipboard.",
+      "ready": "Remote text received. Click Copy to put it on your clipboard.",
+      "empty": "Your clipboard has no text.",
+      "denied": "The browser did not let this page read your clipboard."
+    },
+    "errors": {
+      "bad_request": "The relay refused the request: {{message}}",
+      "forbidden": "You do not have the Use gliff permission.",
+      "host_not_found": "Host not found, or you cannot connect to it.",
+      "data_locked": "Your login data is locked. Unlock it and connect again.",
+      "host_key_unverified": "{{message}}",
+      "host_key_changed": "{{message}}",
+      "ssh_failed": "The SSH connection failed: {{message}}",
+      "server_missing": "gliff-server was not found on this host. Install it, and make sure it is on the PATH of non-interactive SSH sessions. Check host shows what is installed.",
+      "server_exited": "gliff-server stopped: {{message}}",
+      "bad_frame": "The stream broke the protocol limits: {{message}}",
+      "too_many_sessions": "You have too many gliff sessions open. Close one and try again.",
+      "internal": "The plugin hit an internal error: {{message}}",
+      "unknown": "The session failed: {{message}}",
+      "decoder": "This browser cannot decode the host's video ({{message}}). Use a recent Chrome, Edge or Safari.",
+      "noWebCodecs": "This browser has no WebCodecs video decoder, which gliff needs. Use a recent Chrome, Edge or Safari over HTTPS.",
+      "version": "gliff-server and this plugin speak different protocol versions. Update gliff-server or the plugin. {{message}}",
+      "noChroma": "gliff-server cannot send a colour format this plugin supports. {{message}}",
+      "noCodec": "gliff-server cannot send H.264, which this plugin needs. {{message}}",
+      "setup": "gliff-server could not start a stream. The host needs Hyprland running for your user. {{message}}",
+      "endedByHost": "The user on the remote host ended the session.",
+      "gliff": "gliff-server reported an error: {{message}}"
     }
   }
 }
