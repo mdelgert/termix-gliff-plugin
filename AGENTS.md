@@ -78,16 +78,27 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (0.1.0): nothing functional yet. It registers one placeholder tab (`gliff`) behind the
-  `gliff.use` permission. The goal is to show [gliff](https://github.com/omacom/gliff) sessions (Hyprland
-  remote desktop over SSH) inside the Termix browser UI.
+- What it does (0.2.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+  menu (host-bound) or the rail (host picker). It shows the session layout and a working **Check host**
+  that calls `GET /plugin-api/gliff/hosts/:hostId/server`, which runs the fixed command
+  `command -v gliff-server && gliff-server --version` via `ctx.ssh.exec` (`src/backend/server-check.ts`).
+  Connect is disabled until the Phase 2/3 relay and player land.
+- Not a host protocol: `contributes.protocols` is for protocols with their own port and stored login; gliff
+  rides the SSH login (ARCHITECTURE.md §8).
 - Planned shape: the backend opens an SSH exec channel to `gliff-server --stdio` through `ctx.ssh`, relays
-  the raw gliff byte stream over a plugin WebSocket (`/plugin-ws/gliff/...`) to the sandboxed frontend
-  frame, which parses gliff framing + CBOR, decodes H.264 with WebCodecs, draws to a canvas and sends input
-  back. Details and open questions: [ARCHITECTURE.md](ARCHITECTURE.md). Task list: [PLAN.md](PLAN.md).
-- Capabilities: only `ui:surface` today. `ssh:connect` + `credentials:use` arrive with the Phase 1
-  gliff-server check, `network:serve` with the first route/socket. Never add one ahead of the code that
-  needs it.
+  the raw gliff byte stream over `/plugin-ws/gliff/session` to the sandboxed frame, which parses gliff
+  framing + CBOR, decodes H.264 with WebCodecs, draws to a canvas and sends input back. Spike 1 confirmed
+  exec streams work across the API 2 process boundary (ARCHITECTURE.md §9).
+- **Contracts live in `src/shared/gliff/types.ts`**: protocol v1 types (with CBOR field numbers), the WS
+  relay contract (text = JSON control, binary = one whole gliff frame per message), session options
+  allow-list, error/close codes, and the function signatures the protocol modules export. Treat it as
+  frozen; change it only additively and update both sides.
+- Capabilities: `ui:surface`, `network:serve`, `hosts:read` (`ctx.hosts.checkAccess` needs it),
+  `ssh:connect`, `credentials:use`. Never add one ahead of the code that needs it.
+- `ctx.ssh.exec` errors are answered (409/502/504), never thrown: thrown errors count toward the 5-per-minute
+  error budget that turns the plugin off.
+- Tests replace `mock.ctx.ssh.exec` with a `vi.fn` (the mock's own exec always answers empty output).
+  `createMockCtx`'s `checkAccess` says yes for any host in `hosts`, so "no access" tests use an unknown id.
 - There are no tables, so `migrations/` does not exist and `migrations --check` reports nothing to do.
   Run `npm run migrations` only if a phase adds `src/backend/tables.ts`.
 - `npm run validate` checks `dist/`, so run `npm run build` first or it reports missing bundles.

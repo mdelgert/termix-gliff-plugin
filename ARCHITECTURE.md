@@ -5,7 +5,10 @@ names where it came from. Upstream commits read for this document are listed in
 [docs/research-notes.md](docs/research-notes.md). When code disagrees with this file, re-check upstream and fix
 whichever is wrong.
 
-Status (0.1.0): scaffold only. Nothing here beyond the placeholder tab is implemented.
+Status (0.2.0): Phase 1 done. The plugin has a session tab (host picker, Check host, disabled Connect,
+status line, empty video area) and `GET /plugin-api/gliff/hosts/:hostId/server`. Phase 2 spike 1 is answered
+(section 7, question 1) and the shared contracts for the relay and the protocol are in
+`src/shared/gliff/types.ts` (section 8). No streaming yet.
 
 ## 1. Existing-plugin check
 
@@ -135,9 +138,11 @@ relay:
  └─────────────────────────────────┘          └───────────────────────────┘       └───────────────────────┘
 ```
 
-1. The frame calls `app.wsUrl("/session")` and opens a socket with `{ hostId, options }`.
+1. The frame calls `app.wsUrl("/session")`, opens the socket and sends a JSON text message
+   `{ type: "open", v: 1, hostId, options }` (`RelayOpen` in `src/shared/gliff/types.ts`).
 2. The backend checks `gliff.use`, `ctx.hosts.checkAccess(hostId, "connect")` and `conn.isDataUnlocked()`,
-   then `ctx.ssh.connect(hostId, { purpose, profile: "interactive"? })` and `client.exec(cmd, { pty: false })`
+   then `ctx.ssh.connect(hostId, { purpose: "gliff-session", profile: "stream" })` and
+   `client.exec(cmd, { pty: false })`
    where `cmd` is `gliff-server --stdio` plus allow-listed flags, each passed through `shellQuote()`.
 3. Bytes are relayed both ways. The backend should stay mostly a dumb pipe, but it must at least parse frame
    headers to enforce the size limits and keep WebSocket messages aligned to whole gliff frames (one WS
@@ -176,8 +181,10 @@ to a Web Worker inside the frame (unverified that frame CSP allows `blob:` worke
 
 ## 6. Security
 
-- **Capabilities, added only when used:** `ui:surface` (now); `network:serve` (first route/socket);
-  `ssh:connect` + `credentials:use` (gliff-server check, then the bridge). Never `credentials:read`,
+- **Capabilities, added only when used:** `ui:surface` (tab); `network:serve` (check route, later the
+  socket); `ssh:connect` + `credentials:use` (`ctx.ssh.exec` for the check, then the bridge); `hosts:read`
+  (`ctx.hosts.checkAccess`, which the SDK documents as needing it: `dist/backend.d.ts` `PluginHosts`, and
+  core `src/backend/plugins/ctx-hosts.ts` line 5). Never `credentials:read`,
   `network:sockets`, `process:spawn` or `desktop:local` for the browser path. `ssh:connect` is high risk
   ("run any command on hosts"), so the commands the plugin runs must be fixed strings plus allow-listed,
   validated, shell-quoted flags, and documented.
@@ -199,10 +206,10 @@ to a Web Worker inside the frame (unverified that frame CSP allows `blob:` worke
 
 ## 7. Open questions (investigate, don't assume)
 
-1. Does the API 2 proxied `client` from `ctx.ssh.connect` support `client.exec(cmd, { pty: false }, cb)`
-   with a long-lived duplex stream (binary, backpressure, `stderr`) across the process boundary? The guide
-   documents `forwardOut` streams; exec streaming is not spelled out. Fallback: none acceptable that breaks
-   hard rule 5, so verify early (Phase 2 spike).
+1. **Answered (spike 1, 2026-12-20): viable.** The API 2 proxied `client` from `ctx.ssh.connect` supports
+   `client.exec(cmd, { pty: false }, cb)` with a long-lived binary duplex stream, credit-based backpressure
+   end to end, and a separate `stderr` stream. Evidence in section 9. Verified by reading SDK types and core
+   source; not yet run against a live Termix (Phase 4 manual test).
 2. Which H.264 profile/level the VA-API and OpenH264 encoders emit, to build the WebCodecs `codec` string
    (`avc1.PPCCLL`); parse it from the first SPS rather than guessing. Check `VideoDecoder.isConfigSupported`.
 3. Is WebCodecs `VideoDecoder` available inside the sandboxed opaque-origin frame (secure-context rules,
@@ -222,3 +229,82 @@ to a Web Worker inside the frame (unverified that frame CSP allows `blob:` worke
 9. Plugin process idle stop / CPU watchdog behaviour with a long video relay.
 10. Whether `gliff-server` is on the non-interactive SSH `PATH` (README notes `--server-bin` for this) and how
     to report "not installed" vs "no Hyprland session" (`ERROR_SETUP`).
+
+## 8. Decisions (Phase 1 and the wave 2 contracts)
+
+- **Tab, not host protocol.** `contributes.protocols` is "connection protocols whose per-host login core
+  stores, encrypts, shares and syncs" (`schema/manifest.schema.json`), and `HostProtocolContribution` needs
+  a `settingKey` switch and a `defaultPort` (`dist/frontend.d.ts`). gliff has neither its own port nor its
+  own login: it rides the host's SSH login. So gliff is one tab type, `gliff` (`reuseByHost`, `hostless`),
+  opened from a host action (`registerHostAction`, `kind: "open"`, shown for hosts with SSH on) and the host
+  context menu with the host bound, or from the sidebar rail with a host picker (`useHosts`).
+- **Check route command** is the fixed string `command -v gliff-server && gliff-server --version`
+  (`src/backend/server-check.ts`); one SSH exec, no user input. Only an absolute path counts as installed.
+  Answers: 200 `{ installed, path?, version? }`, 400 bad id, 403 no `gliff.use`, 404 no host/no connect
+  access (never says which), 409 `HOST_KEY_UNVERIFIED`/`HOST_KEY_CHANGED` with core's message as given,
+  502 other SSH failure, 504 timeout. Errors are answered, never thrown, so they don't count against the
+  plugin's error budget.
+- **Protocol in TypeScript** (not WASM), as recommended in section 5: `src/shared/gliff/types.ts` fixes the
+  message types with their CBOR field numbers.
+- **Relay contract** (`src/shared/gliff/types.ts`, "WebSocket relay contract"): text WS messages are JSON
+  control (`open`/`close` from the client; `status`/`error`/`end` from the backend), binary WS messages are
+  exactly one whole gliff frame each, both ways. The backend never parses CBOR; it splits stdout on frame
+  headers, enforces `MAX_FRAME_BODY`, `MAX_PAYLOAD` and `RELAY_MAX_FRAME_BYTES` (32 MiB, because a frame is
+  held whole in a 256 MiB process), pauses stdout above `RELAY_HIGH_WATER` of `socket.bufferedAmount` and
+  drops nothing (gliff's own rate control adapts through `FrameAck`). Close codes 4403/4404 are refusals for
+  the authz table; error codes map to close codes in `RELAY_ERROR_CLOSE`.
+- **Session options** are an allow-list (`GliffSessionOptions`): `output` (pattern), `headless`,
+  `lowBandwidth`, `video`, `capture`, `bitrate` (range). Unknown keys are refused. The binary name is fixed.
+- **Work split for wave 2** (no shared files): protocol worker owns `src/shared/gliff/` (except changing
+  `types.ts`) and `tests/shared/`; bridge worker owns `src/backend/`, `authz.json`, `tests/backend/`; player
+  worker owns `src/frontend/`, `locales/en.json`, `tests/frontend/`. The bridge splits frames with its own
+  header-only reader in `src/backend/` (8 bytes, little-endian) so it doesn't wait on the protocol worker;
+  the player codes against the function types at the end of `types.ts` (`encodeClientFrame`,
+  `decodeServerFrame`, `createClientSession`) and can stub them until the protocol worker lands.
+  `tests/shared/` runs as the `gliff:shared` Vitest project (node), added in `vitest.config.ts` because the
+  SDK preset only runs `tests/backend` and `tests/frontend`.
+
+## 9. Spike 1: exec streams across the API 2 process boundary
+
+Question: from the plugin process, does `ctx.ssh.connect` + `client.exec("gliff-server --stdio",
+{ pty: false })` give a long-lived binary duplex stream with backpressure and separate stderr?
+
+**Result: viable, no workaround needed.** Read in `@termix-ssh/plugin-sdk` 2.13.1 (installed) and
+Termix-SSH/Termix `b1b606b7927c24560fac49463da5380912a9a409`:
+
+1. **Types.** `PluginSsh.connect` returns `PluginSshConnection<Client>` whose `client` is "an ssh2 Client,
+   already ready" (`node_modules/@termix-ssh/plugin-sdk/dist/backend.d.ts`, `interface PluginSshConnection`).
+   `PluginSshProfile` includes `"stream"` ("a long transfer or console"), the profile to use for a session.
+2. **Plugin side of the client.** `sshClient(id)` in `src/backend/plugins/sandbox/child/runtime.ts`
+   (around line 1540) builds an EventEmitter stand-in whose `exec(command, options, cb)` calls core with
+   `"ssh.exec"` and hands the callback `sshChannel(value)`. `shell`, `sftp`, `forwardOut`/`forwardIn` are
+   proxied the same way, so `exec` is a first-class, supported path, not an accident.
+3. **Core side.** `src/backend/plugins/sandbox/bridge.ts`: `endpoint.handle("ssh.exec", ...)` (line ~1130)
+   calls `openChannel(id, "exec", [command, plainObject(options)])` (line ~2028), which runs the real ssh2
+   `client.exec(command, options, cb)` in core and opens **two stream ports**: `out` (channel stdout, and
+   the plugin's writes on it go to channel stdin) and `errPort` (channel `stderr`). Exit code and signal
+   travel as the end metadata of `out`. The ssh2 client stays in core ("the ssh2 client stays in core. The
+   child gets a handle and asks for channels by name; data moves on credit based streams").
+4. **PTY.** The options object is passed to ssh2 unchanged; ssh2 requests a PTY only when `options.pty` is
+   truthy, so `{ pty: false }` (or `{}`) gives the no-PTY channel `gliff-server --stdio` requires.
+5. **Binary safety.** Stream chunks are `Uint8Array`s carried by structured clone and turned back into
+   `Buffer`s (`asBuffers` in `src/backend/plugins/sandbox/rpc.ts`); nothing is decoded as text.
+6. **Backpressure, both directions.** `StreamPort` (`rpc.ts`) is credit based with
+   `STREAM_WINDOW = 256 * 1024`: a sender stops writing when it runs out of credit, and the receiver grants
+   credit only as its consumer takes data (`push()` true, else owed until `_read`). In core, `pump()`
+   (`bridge.ts` line ~2491) pauses the ssh2 stdout/stderr streams when the port's write returns false, so
+   the SSH channel window closes and gliff-server blocks on its stdout. For stdin, core pauses `out` when
+   `stream.write` returns false and resumes on `drain`. On the plugin side the channel is a `StreamPort`
+   (a Node Duplex) with `.stderr`, `setWindow`, `signal`, `close`, an `exit` event and ssh2-style
+   `close(code, signal)` (`sshChannel` in `runtime.ts`, around line 1646).
+7. **WebSocket side.** The plugin's socket (`src/backend/plugins/sandbox/child/socket.ts`) keeps binary vs
+   text (`{ d, b: binary }`), exposes `bufferedAmount` (bytes not yet credited by core) and `pause()`/
+   `resume()`, so the relay can stop reading stdout while the browser lags.
+8. **Lifetime.** The supervisor's `busyReason()` (`src/backend/plugins/sandbox/supervisor.ts`, around
+   line 664) keeps the process up while it has client sockets open, so a session isn't cut by the
+   10-minute idle stop.
+
+Remaining risks (measure in Phase 4, not blockers): throughput and CPU of copying video through two IPC
+hops (core ⇄ plugin process ⇄ core) against the 80%-of-a-core watchdog; memory with whole-frame buffering
+(capped by `RELAY_MAX_FRAME_BYTES`); `ctx.ssh.connect` connections are disposed on deactivate, and core
+closes the socket with 1008 when the login ends, which the relay must treat as a normal teardown.

@@ -1,12 +1,14 @@
+import type { Router } from "express";
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
+import { registerRoutes } from "./routes.js";
 
 /**
- * Backend entry. Nothing is registered yet: the gliff-server check route
- * (Phase 1) and the SSH to WebSocket bridge (Phase 2) land here, together
- * with the capabilities they need. See PLAN.md.
+ * Backend entry. Registers the gliff-server check route (Phase 1). The SSH
+ * to WebSocket session relay (`/plugin-ws/gliff/session`, Phase 2) lands
+ * here too; its contract is in src/shared/gliff/types.ts.
  */
-export async function activate(_ctx: PluginContext): Promise<void> {
-  // Intentionally empty for 0.1.0.
+export async function activate(ctx: PluginContext): Promise<void> {
+  registerRoutes(ctx.http.router<Router>(), ctx);
 }
 
 export async function deactivate(): Promise<void> {

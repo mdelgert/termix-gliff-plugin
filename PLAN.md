@@ -15,31 +15,38 @@ first. Each task should leave the plugin passing every check.
 
 ## Phase 1: Minimal valid plugin
 
-- [ ] Re-run every check from a clean `npm ci`; confirm CI (`.github/workflows/ci.yml`) passes on GitHub once
+- [x] Re-run every check from a clean `npm ci`; confirm CI (`.github/workflows/ci.yml`) passes on GitHub once
       the repo is pushed
-- [ ] Decide tab vs host protocol: try `contributes.protocols` + `app.registerHostProtocol({ id: "gliff", ... })`
+- [x] Decide tab vs host protocol: try `contributes.protocols` + `app.registerHostProtocol({ id: "gliff", ... })`
       the way Plugin-Remote-Desktop does (`src/frontend/index.tsx`), so a host can be opened "with gliff";
-      keep the rail tab only if protocols don't fit (gliff rides the host's SSH login, it has no port of its own)
-- [ ] Session tab shell (UI only, no network): host picker or host-bound tab, connect button, status line,
+      keep the rail tab only if protocols don't fit (gliff rides the host's SSH login, it has no port of its own).
+      Decided: a host-bound tab plus the rail tab with a host picker, not a protocol (ARCHITECTURE.md §8)
+- [x] Session tab shell (UI only, no network): host picker or host-bound tab, connect button, status line,
       empty canvas area; all strings in `locales/en.json`; frame tests (`checkFrameApp`, `checkFrameViews`) pass
-- [ ] Add `network:serve`, `ssh:connect`, `credentials:use` to the manifest (CHANGELOG `### Added` notes why)
-- [ ] Backend route `GET /plugin-api/gliff/hosts/:hostId/server` that reports whether `gliff-server` exists:
+- [x] Add `network:serve`, `ssh:connect`, `credentials:use` to the manifest (CHANGELOG `### Added` notes why);
+      also `hosts:read`, which `ctx.hosts.checkAccess` needs
+- [x] Backend route `GET /plugin-api/gliff/hosts/:hostId/server` that reports whether `gliff-server` exists:
       `ctx.ssh.exec(hostId, "command -v gliff-server", { timeoutMs: 10000, maxOutputBytes: 4096 })` (a fixed
       string; if a path ever becomes configurable, pass it through `shellQuote()`); answers
       `{ installed, path?, version? }` (optionally `gliff-server --version`); maps `HOST_KEY_UNVERIFIED` /
       `HOST_KEY_CHANGED` to a clear 409 with the core message
-- [ ] That route: `ctx.rbac.require("use")`, `ctx.hosts.checkAccess(hostId, "connect")`, `@openapi` block,
+- [x] That route: `ctx.rbac.require("use")`, `ctx.hosts.checkAccess(hostId, "connect")`, `@openapi` block,
       `authz.json` entry (`resource: { kind: "host", min: "connect" }`), tests with `createMockCtx` including:
       no permission → 403, no host access → 403/404, installed, not installed, SSH error
-- [ ] Frontend: "Check host" button calling the route; localized result and error messages; tests
-- [ ] Update docs/index.md, README status, AGENTS.md "About this plugin"; bump to 0.2.0 on a `dev-0.2.0` branch
+- [x] Frontend: "Check host" button calling the route; localized result and error messages; tests
+- [x] Update docs/index.md, README status, AGENTS.md "About this plugin"; bump to 0.2.0 on a `dev-0.2.0` branch
+      (bumped on `main`: nothing is released yet and the lead's wave plan keeps pre-release work on `main`;
+      cut `dev-0.2.0` from `main` when releasing)
 
 ## Phase 2: SSH / gliff-server connection and bridge
 
-- [ ] Spike (answer ARCHITECTURE open question 1): from the plugin process, `ctx.ssh.connect` then
+- [x] Spike (answer ARCHITECTURE open question 1): from the plugin process, `ctx.ssh.connect` then
       `client.exec("gliff-server --stdio", { pty: false })`; confirm a binary duplex stream with backpressure
       and separate stderr works across the API 2 boundary. Record the result in ARCHITECTURE.md
-- [ ] Decide TS vs WASM for the protocol (default: TS) and record the decision in ARCHITECTURE.md
+      (viable, from SDK types and core source: ARCHITECTURE.md §9; live run still due in Phase 4)
+- [x] Decide TS vs WASM for the protocol (default: TS) and record the decision in ARCHITECTURE.md
+- [x] Shared contracts in `src/shared/gliff/types.ts`: protocol v1 message types, relay WS contract, session
+      options, status/error codes, and the function signatures the protocol worker exports
 - [ ] `src/shared/gliff/frame.ts`: header encode/decode, incremental reader over chunked input,
       `MAX_FRAME_BODY` / `MAX_PAYLOAD` / `MAX_FRAME_PAYLOAD` enforcement; unit tests incl. split and oversized
       frames

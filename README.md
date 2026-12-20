@@ -7,8 +7,10 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**0.1.0: scaffold only.** The plugin installs and shows a placeholder gliff tab. It does not connect to
-anything yet and asks only for `ui:surface`. See [PLAN.md](PLAN.md) for the roadmap.
+**0.2.0: Check host.** The gliff tab opens from a host or from the sidebar, and **Check host** finds
+`gliff-server` on a host over Termix's SSH connection (`GET /plugin-api/gliff/hosts/:hostId/server`).
+Streaming is not built yet. Capabilities: `ui:surface`, `network:serve`, `hosts:read`, `ssh:connect`,
+`credentials:use`. See [PLAN.md](PLAN.md) for the roadmap and [docs/index.md](docs/index.md) for use.
 
 ## How it will work
 

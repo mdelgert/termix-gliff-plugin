@@ -1,18 +1,53 @@
 {
   "plugin": {
     "name": "gliff",
-    "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version only adds a placeholder tab."
+    "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version checks whether gliff-server is installed on a host; streaming is not built yet."
   },
   "tab": {
     "title": "gliff",
     "heading": "gliff remote desktop",
-    "status": "Not connected. Remote gliff sessions are not built yet; this tab is a placeholder.",
-    "about": "gliff streams a Hyprland session over SSH. A later version will connect to gliff-server on your hosts through Termix."
+    "hostLabel": "Host",
+    "pickHost": "Choose a host",
+    "noHosts": "No hosts yet. Add an SSH host to Termix first.",
+    "check": "Check host",
+    "checking": "Checking…",
+    "connect": "Connect",
+    "connectSoon": "Streaming is not built yet. A later version connects to gliff-server here.",
+    "canvasEmpty": "No session",
+    "about": "gliff streams a Hyprland desktop over SSH. The host needs Hyprland running for your user and gliff-server on the PATH of non-interactive SSH sessions."
+  },
+  "status": {
+    "idle": "Not connected",
+    "connecting": "Connecting…",
+    "starting": "Starting gliff-server…",
+    "handshaking": "Negotiating the stream…",
+    "streaming": "Connected",
+    "reconnecting": "Reconnecting…",
+    "ended": "Session ended",
+    "error": "Session failed"
+  },
+  "check": {
+    "installed": "gliff-server found at {{path}}.",
+    "installedVersion": "{{version}} found at {{path}}.",
+    "notInstalled": "gliff-server is not installed on this host, or it is not on the PATH of non-interactive SSH sessions.",
+    "errors": {
+      "bad_request": "That host id is not valid.",
+      "host_not_found": "Host not found, or you cannot connect to it.",
+      "host_key_unverified": "{{message}}",
+      "host_key_changed": "{{message}}",
+      "timeout": "The host did not answer in time.",
+      "ssh_failed": "The SSH connection failed: {{message}}",
+      "forbidden": "You do not have the Use gliff permission.",
+      "unknown": "The check failed."
+    }
+  },
+  "hostAction": {
+    "title": "Open in gliff"
   },
   "permissions": {
     "use": {
       "title": "Use gliff",
-      "description": "Open the gliff tab."
+      "description": "Open the gliff tab and check hosts for gliff-server over SSH."
     }
   }
 }

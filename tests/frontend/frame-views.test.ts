@@ -7,6 +7,8 @@ describe("sandboxed frame views", () => {
   it("asks core only for what a frame may reach", async () => {
     const { refused } = await checkFrameViews(plugin, {
       manifest: manifest as unknown as Record<string, unknown>,
+      hosts: [{ id: 7, name: "desk", ip: "10.0.0.7", port: 22 }],
+      permissions: ["gliff.use"],
     });
     expect(refused).toEqual([]);
   });

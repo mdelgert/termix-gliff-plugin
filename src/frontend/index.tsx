@@ -1,27 +1,16 @@
 import { Monitor } from "lucide-react";
-import {
-  useTranslation,
-  type TabProps,
-  type TermixApp,
-} from "@termix-ssh/plugin-sdk/frontend";
+import type { TermixApp } from "@termix-ssh/plugin-sdk/frontend";
+import { GliffTab } from "./GliffTab.js";
 
 export const TAB_ID = "gliff";
 
 /**
- * Placeholder tab. The gliff viewer (WebCodecs decode, canvas, input) comes
- * in Phase 3 of PLAN.md.
+ * gliff is a host-bound tab, not a host protocol: `contributes.protocols`
+ * and `app.registerHostProtocol` are for protocols with their own port and
+ * a per-host login core stores (RDP, VNC). gliff has neither; it rides the
+ * host's SSH login. So it is a tab opened from a host action (and the host
+ * context menu) for that host, or from the sidebar with a host picker.
  */
-function GliffTab(_props: TabProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col gap-2 p-4">
-      <h2 className="text-lg font-semibold">{t("tab.heading")}</h2>
-      <p className="text-sm text-muted-foreground">{t("tab.status")}</p>
-      <p className="text-sm">{t("tab.about")}</p>
-    </div>
-  );
-}
-
 export function activate(app: TermixApp): void {
   app.registerRailItem({
     id: TAB_ID,
@@ -33,7 +22,16 @@ export function activate(app: TermixApp): void {
   app.registerTab(TAB_ID, GliffTab, {
     icon: Monitor,
     titleKey: "tab.title",
-    singleton: true,
     hostless: true,
+    reuseByHost: true,
+  });
+  app.registerHostAction({
+    id: TAB_ID,
+    titleKey: "hostAction.title",
+    icon: Monitor,
+    kind: "open",
+    tabType: TAB_ID,
+    tray: false,
+    when: (host) => host.enableSsh !== false,
   });
 }

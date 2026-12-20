@@ -1,4 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/Termix-SSH/Termix/main/scripts/authz/authz.schema.json",
-  "routes": {}
+  "routes": {
+    "GET /plugin-api/gliff/hosts/:hostId/server": {
+      "access": "user",
+      "permission": "gliff.use",
+      "resource": { "kind": "host", "min": "connect" },
+      "note": "Runs the fixed command `command -v gliff-server && gliff-server --version` on the host as the caller. Allowed callers may get 200, 409, 502 or 504 depending on the test host."
+    }
+  }
 }

@@ -33,7 +33,12 @@ Versions seen: `@termix-ssh/plugin-sdk` 2.13.1 (plugin API 2.9.0); gliff workspa
   "There is no sandbox", while its "Frames (API 2)" and "The plugin process (API 2)" sections describe
   sandboxed frames and a separate plugin process for Termix 26.11.2+. These docs follow the API 2 sections.
 - `ssh:connect` with an API 2 process: the guide documents `forwardOut` streams on the proxied client but not
-  long-lived `exec` streams; flagged as open question 1 in ARCHITECTURE.md.
+  long-lived `exec` streams; flagged as open question 1 in ARCHITECTURE.md. Answered 2026-12-20 (viable) from
+  Termix `b1b606b7927c24560fac49463da5380912a9a409`: `src/backend/plugins/sandbox/{bridge.ts,rpc.ts,
+supervisor.ts,transport-bridge.ts}`, `src/backend/plugins/sandbox/child/{runtime.ts,port-stream.ts,socket.ts}`,
+  `src/backend/plugins/ctx-hosts.ts`, `scripts/authz/{authz.schema.json,lib/rules.mjs}`; see ARCHITECTURE.md §9.
+- `ctx.hosts.checkAccess` needs `hosts:read` (SDK `dist/backend.d.ts` `PluginHosts`; core `ctx-hosts.ts`).
+- `gliff-server --version` exists (clap `#[command(version)]` in `crates/gliff-server/src/main.rs`).
 
 ## Existing-plugin check (re-run 2026-12-20)
 
