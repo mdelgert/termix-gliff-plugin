@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mdelgert77-prog/termix-gliff-plugin.git"
+    "url": "git+https://github.com/mdelgert/termix-gliff-plugin.git"
   },
   "type": "module",
   "scripts": {

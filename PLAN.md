@@ -90,8 +90,8 @@ chroma [Single420], features []}}`; handle `HelloAck`, answer `Ping` with `Pong`
       with an untrusted host key
 - [ ] Run the authz table locally (`node ../Termix/scripts/authz/run.mjs ...`)
 - [ ] Complete `docs/` (index, setup on the remote host, troubleshooting), README, CHANGELOG
-- [ ] Make the repo public — only when Matthew decides; fix the `repository`/`docs` URLs to the real owner
-      first; enable immutable releases
+- [ ] Make the repo public — only when Matthew decides (`repository`/`docs` already point at
+      github.com/mdelgert/termix-gliff-plugin); enable immutable releases
 - [ ] Release workflow `dry-run` from `dev-X.Y.Z`, then beta/stable when approved
 - [ ] Community registry submission (`community/plugins/gliff.json`, see AGENTS.md) — do not submit without
       Matthew's explicit approval

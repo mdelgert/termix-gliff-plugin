@@ -7,8 +7,8 @@
     "name": "Matthew Elgert"
   },
   "license": "Apache-2.0",
-  "repository": "https://github.com/mdelgert77-prog/termix-gliff-plugin",
-  "docs": "https://github.com/mdelgert77-prog/termix-gliff-plugin/tree/main/docs",
+  "repository": "https://github.com/mdelgert/termix-gliff-plugin",
+  "docs": "https://github.com/mdelgert/termix-gliff-plugin/tree/main/docs",
   "category": "Terminal",
   "icon": "Monitor",
   "features": [
