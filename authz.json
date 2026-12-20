@@ -6,6 +6,14 @@
       "permission": "gliff.use",
       "resource": { "kind": "host", "min": "connect" },
       "note": "Runs the fixed command `command -v gliff-server && gliff-server --version` on the host as the caller. Allowed callers may get 200, 409, 502 or 504 depending on the test host."
+    },
+    "WS /plugin-ws/gliff/session": {
+      "access": "user",
+      "permission": "gliff.use",
+      "resource": { "kind": "host", "min": "connect" },
+      "send": [{ "type": "open", "v": 1, "hostId": "{{host}}" }],
+      "refuseReply": "\"code\":\"(forbidden|host_not_found)\"",
+      "note": "Permission and host access are checked on the first `open` message: refusals send an error with code forbidden or host_not_found and close 4403 or 4404. Allowed callers get status `connecting` and then whatever the test host answers (ssh_failed 4502, host_key_unverified 4409 or server_missing 4503), none of which is a refusal."
     }
   }
 }
