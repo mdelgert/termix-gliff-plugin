@@ -1,3 +1,4 @@
+import "./stub-protocol";
 import { describe, expect, it } from "vitest";
 import { checkFrameApp } from "@termix-ssh/plugin-sdk/testing";
 import * as plugin from "../../src/frontend/index";

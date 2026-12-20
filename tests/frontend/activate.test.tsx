@@ -1,3 +1,4 @@
+import "./stub-protocol";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
