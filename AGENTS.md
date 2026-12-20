@@ -78,17 +78,28 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (0.2.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
-  menu (host-bound) or the rail (host picker). It shows the session layout and a working **Check host**
-  that calls `GET /plugin-api/gliff/hosts/:hostId/server`, which runs the fixed command
-  `command -v gliff-server && gliff-server --version` via `ctx.ssh.exec` (`src/backend/server-check.ts`).
-  Connect is disabled until the Phase 2/3 relay and player land.
+- What it does (0.3.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+  menu (host-bound) or the rail (host picker). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
+  (fixed command `command -v gliff-server && gliff-server --version`, `src/backend/server-check.ts`).
+  **Connect** opens `WS /plugin-ws/gliff/session` (`src/backend/session.ts`), which runs
+  `exec 'gliff-server' '--stdio' <allow-listed flags>` with no PTY and relays whole gliff frames; the
+  player in `src/frontend/player/` drives the handshake (`src/shared/gliff/handshake.ts`), decodes H.264
+  with WebCodecs and sends input. Not yet run against a live host (PLAN Phase 4).
+- Layout: `src/shared/gliff/` protocol (cbor, frame, messages, handshake; no Termix/DOM imports),
+  `src/backend/` (check route, relay, its own header-only `frame-splitter.ts`, `session-options.ts`),
+  `src/frontend/` (tab, `protocol.ts` = the only import of the shared codec, `runtime.ts` = this frame's
+  `app` for `wsUrl`, `player/*`). `tests/shared/` runs as the `gliff:shared` Vitest project.
+- `tests/backend/e2e.test.ts` joins the real player + protocol to the real relay with golden server bytes;
+  keep it green when touching any side. Frontend tab tests stub `protocol.ts` (`tests/frontend/stub-protocol.ts`).
+- `tests/fixtures/golden.ts` bytes are hand-derived from upstream's minicbor layout, not captured from Rust.
+- Upstream details the player follows: the cursor payload is BGRA in memory (upstream client reads it so),
+  wheel signs follow upstream, the release chord is Shift+Escape. FrameAck is sent on decoder _output_
+  (upstream acks on submit); revisit if the server's rate control misbehaves.
+- The relay writes a Bye to gliff-server when the browser left without one; it recognises the browser's
+  own Bye by comparing the frame byte-for-byte with `BYE_FRAME` (`03 00 00 00 00 00 00 00 82 0c 80`).
 - Not a host protocol: `contributes.protocols` is for protocols with their own port and stored login; gliff
   rides the SSH login (ARCHITECTURE.md §8).
-- Planned shape: the backend opens an SSH exec channel to `gliff-server --stdio` through `ctx.ssh`, relays
-  the raw gliff byte stream over `/plugin-ws/gliff/session` to the sandboxed frame, which parses gliff
-  framing + CBOR, decodes H.264 with WebCodecs, draws to a canvas and sends input back. Spike 1 confirmed
-  exec streams work across the API 2 process boundary (ARCHITECTURE.md §9).
+- Spike 1 confirmed exec streams work across the API 2 process boundary (ARCHITECTURE.md §9).
 - **Contracts live in `src/shared/gliff/types.ts`**: protocol v1 types (with CBOR field numbers), the WS
   relay contract (text = JSON control, binary = one whole gliff frame per message), session options
   allow-list, error/close codes, and the function signatures the protocol modules export. Treat it as

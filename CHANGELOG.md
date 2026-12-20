@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- Connect opens the host's Hyprland desktop in the gliff tab. The plugin runs `gliff-server --stdio` on the
+  host through Termix's own SSH connection (your stored login, jump hosts and host key checks) and relays it
+  to the browser over the plugin's socket, `/plugin-ws/gliff/session`
+- Video is H.264 (4:2:0) decoded in the browser with WebCodecs, scaled to the tab, with frame acks so
+  gliff-server adapts its bitrate
+- Keyboard (by key position), mouse, wheel and the remote cursor. Click the picture to capture the
+  keyboard; Shift+Escape releases it. Caps Lock and Num Lock follow when the server supports it
+- Reconnects on its own after a drop or a setup error, with backoff; never after a version mismatch or when
+  the remote user ended the session
+- Stream statistics (fps, bitrate, size, encoder, chroma, round trip) behind a toggle
+- Text clipboard both ways, off by default and only on a click
+- Clear messages for a missing gliff-server, no Hyprland session, untrusted or changed host keys (as Termix
+  gives them), a browser without WebCodecs, and too many open sessions (at most 4 per user)
+
+### Security
+
+- Only allow-listed gliff-server flags reach the host (`--output`, `--headless`, `--low-bandwidth`,
+  `--video`, `--capture`, `--bitrate`), validated and shell-quoted; the program name is fixed
+- The socket checks the Use gliff permission, connect access to the host and that your login is unlocked
+  on every message, and ends the SSH session when your login ends
+
 ## 0.2.0
 
 ### Added

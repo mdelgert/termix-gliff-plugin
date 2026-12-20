@@ -1,8 +1,8 @@
 {
   "id": "gliff",
   "name": "gliff",
-  "version": "0.2.0",
-  "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version checks whether gliff-server is installed on a host; streaming is not built yet.",
+  "version": "0.3.0",
+  "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI, streamed through Termix's own SSH connection. Not yet tested against a live host.",
   "author": {
     "name": "Matthew Elgert"
   },
@@ -12,8 +12,10 @@
   "category": "Terminal",
   "icon": "Monitor",
   "features": [
-    "A gliff tab, opened from the sidebar or from a host, with a host picker and session view (streaming not built yet)",
-    "Check host: finds gliff-server on a host over Termix's own SSH connection (jump hosts, host keys and stored logins as set up)"
+    "Open a host's Hyprland desktop in a Termix tab: H.264 video decoded in the browser (WebCodecs), keyboard, mouse, wheel and cursor",
+    "Runs gliff-server over Termix's own SSH connection, so jump hosts, host key checks and stored logins work as set up",
+    "Check host: finds gliff-server on a host before you connect",
+    "Reconnects on its own after drops, with a stats overlay and opt-in text clipboard"
   ],
   "env": [],
   "engine": {

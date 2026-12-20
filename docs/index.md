@@ -1,44 +1,71 @@
-gliff for Termix will let you open a [gliff](https://github.com/omacom/gliff) remote desktop session (a Hyprland desktop streamed over SSH) to one of your Termix hosts, right in the browser.
+gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop session (a Hyprland desktop streamed over SSH) to one of your Termix hosts, right in the browser.
 
 ## Status
 
-Version 0.2.0 checks hosts for gliff but does not stream yet. It adds:
+Version 0.3.0 has everything needed to stream, but it has not yet been tested against a real host. Treat it as a preview and report what you see.
 
-- a gliff tab, opened from a host with **Open in gliff** (or the host's context menu), or from the sidebar with a host picker;
-- **Check host**, which looks for `gliff-server` on the host and shows its path and version.
+## What the host needs
 
-The **Connect** button is there but not active: streaming arrives in a later version.
+- Hyprland, with a session running for the user you log in as (gliff shows that session).
+- `gliff-server` installed and on the `PATH` of non-interactive SSH sessions. Use **Check host** to confirm.
+- An SSH login saved in Termix for the host, and its host key trusted once (open a terminal to it in Termix if you never have).
 
-## Turn it on
+## What your browser needs
 
-1. Install the plugin from a `.tmxplug` file (Plugins, Install from file, with developer mode on).
-2. Open the gliff tab from the sidebar, or choose **Open in gliff** on a host. Using it needs the **Use gliff** permission, which admins and users get by default, and connect access to the host.
+A browser with WebCodecs H.264 decoding: a recent Chrome, Edge, or Safari, or Firefox 130 or newer. If it is missing, the tab says so.
+
+## Open a session
+
+1. Install the plugin (Plugins, Install from file, with developer mode on). Using it needs the **Use gliff** permission, which admins and users get by default, and connect access to the host.
+2. Choose **Open in gliff** on a host (or in its context menu), or open the gliff tab from the sidebar and pick a host.
+3. Optionally click **Check host** to confirm `gliff-server` is installed.
+4. Click **Connect**. The status line goes through Connecting, Starting gliff-server, Negotiating the stream, then Connected.
+5. Click the picture to send your keyboard and mouse to the remote. Press **Shift+Escape** to release the keyboard.
+6. Click **Disconnect** when you are done. The remote session ends cleanly.
+
+Keys are sent by position, as on a US layout; the remote's own keyboard layout decides what they type. Caps Lock and Num Lock follow yours.
+
+If the connection drops or the host reports a setup problem, the tab reconnects on its own with growing waits. It does not reconnect when the versions do not match or when the person at the remote ended the session.
+
+## Extras
+
+- **Stream statistics**: frames per second, bitrate, size, encoder (GPU or CPU), chroma and round trip time.
+- **Text clipboard**: off by default. Turn on **Share text clipboard**, then use **Send my clipboard** and **Get remote clipboard**. Nothing leaves your clipboard until you click, and the remote can only read text you offered.
 
 ## Check host
 
-Check host connects to the host over Termix's own SSH connection, as you, with the login, jump hosts and host key settings saved in Termix. It runs one fixed command and nothing else:
+Check host connects over Termix's own SSH connection, as you, and runs one fixed command:
 
 ```sh
 command -v gliff-server && gliff-server --version
 ```
 
-What you may see:
+It shows the path and version it found, says gliff-server is not installed, or shows why the connection failed. Host key messages are shown as Termix gives them.
 
-- **gliff-server … found at /path**: the host is ready for a later version's streaming.
-- **gliff-server is not installed**: install gliff on the host, and make sure `gliff-server` is on the `PATH` of non-interactive SSH sessions (not only in your interactive shell's startup files).
-- **A host key message**: Termix has not trusted this host's key yet, or it changed. Open a terminal to the host once in Termix to check and trust the key, then try again.
-- **The SSH connection failed**: the message from Termix says why (login, network, jump host).
+## What runs on the host
+
+Connect runs exactly this, with only the options listed below added, each checked and shell-quoted:
+
+```sh
+exec gliff-server --stdio
+```
+
+Allowed options: `--output <name>`, `--headless`, `--low-bandwidth`, `--video gpu|cpu`, `--capture auto|dmabuf|shm`, `--bitrate <bps>`. No terminal is allocated. gliff-server's error output is kept (up to 16 KB) to explain failures.
 
 ## Permissions and capabilities
 
 The plugin asks Termix for:
 
 - `ui:surface`: the gliff tab.
-- `network:serve`: its own route, `GET /plugin-api/gliff/hosts/:hostId/server`.
+- `network:serve`: its own route (`GET /plugin-api/gliff/hosts/:hostId/server`) and socket (`/plugin-ws/gliff/session`).
 - `hosts:read`: to check you may connect to the host before anything runs.
-- `ssh:connect` and `credentials:use`: to run the check command above through Termix's SSH connection with your stored login. Termix writes an audit line for it.
+- `ssh:connect` and `credentials:use`: to run the commands above through Termix's SSH connection with your stored login. Termix writes an audit line for each connection.
 
-## What later versions will need on the remote host
+Each user can have at most 4 sessions open at once. A session ends when you sign out or your login locks.
 
-- Hyprland, with a session running for the user you log in as.
-- `gliff-server` installed and on the `PATH` of non-interactive SSH sessions.
+## Troubleshooting
+
+- **gliff-server was not found**: install gliff on the host and make sure `gliff-server` is on the `PATH` for non-interactive SSH (not only in interactive shell startup files).
+- **Setup error / no Hyprland session**: log in to Hyprland on the host as the same user, then connect again.
+- **Host key message**: open a terminal to the host once in Termix to check and trust its key.
+- **This browser cannot decode the video**: use a browser with WebCodecs H.264 support (see above).

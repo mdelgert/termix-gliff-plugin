@@ -47,46 +47,50 @@ first. Each task should leave the plugin passing every check.
 - [x] Decide TS vs WASM for the protocol (default: TS) and record the decision in ARCHITECTURE.md
 - [x] Shared contracts in `src/shared/gliff/types.ts`: protocol v1 message types, relay WS contract, session
       options, status/error codes, and the function signatures the protocol worker exports
-- [ ] `src/shared/gliff/frame.ts`: header encode/decode, incremental reader over chunked input,
+- [x] `src/shared/gliff/frame.ts`: header encode/decode, incremental reader over chunked input,
       `MAX_FRAME_BODY` / `MAX_PAYLOAD` / `MAX_FRAME_PAYLOAD` enforcement; unit tests incl. split and oversized
       frames
-- [ ] `src/shared/gliff/cbor.ts`: minimal CBOR encode/decode for the types gliff uses (uint, negative int,
+- [x] `src/shared/gliff/cbor.ts`: minimal CBOR encode/decode for the types gliff uses (uint, negative int,
       bytes, text, array, null, bool, float32/64), or an audited npm dependency (check lockfile rules); tests
-- [ ] `src/shared/gliff/messages.ts`: typed `ClientMsg` / `ServerMsg` for protocol v1 from
+- [x] `src/shared/gliff/messages.ts`: typed `ClientMsg` / `ServerMsg` for protocol v1 from
       `crates/gliff-proto/src/msg.rs`, skipping unknown messages and handling optional fields like upstream
 - [ ] Golden fixtures: generate frames with the real Rust encoder (a tiny test binary or `gliff-probe`
       capture, run outside this repo) and commit them under `tests/fixtures/` with the upstream SHA; decode
-      tests against them
-- [ ] Handshake logic (pure, testable): send `Hello{version 1, keymap "", caps{codecs [H264], max size,
+      tests against them. **Partly done:** `tests/fixtures/golden.ts` holds frames derived by hand from
+      upstream's minicbor layout (gliff `09b7686`), written independently of the encoder; capturing them from
+      the real Rust encoder still needs a Rust toolchain (or a `gliff-probe` capture in Phase 4)
+- [x] Handshake logic (pure, testable): send `Hello{version 1, keymap "", caps{codecs [H264], max size,
 chroma [Single420], features []}}`; handle `HelloAck`, answer `Ping` with `Pong` first, read
       `StreamConfig`; map `Error` codes (fatal 1–255, 256 retry, 257 ended by host)
-- [ ] Socket `WS /plugin-ws/gliff/session` via `ctx.ws.route`: auth + `checkAccess(hostId, "connect")` +
+- [x] Socket `WS /plugin-ws/gliff/session` via `ctx.ws.route`: auth + `checkAccess(hostId, "connect")` +
       `conn.isDataUnlocked()` per message; open the exec channel with allow-listed, shell-quoted flags
       (`--output`, `--headless`, `--low-bandwidth`, `--video`, `--capture`, `--bitrate`); relay whole gliff
       frames; capped stderr; `@openapi`-style docs comment; `authz.json` WS entry
-- [ ] Cleanup: socket close / deactivate / login end → `Bye`, close channel, `dispose()`; registered with
+- [x] Cleanup: socket close / deactivate / login end → `Bye`, close channel, `dispose()`; registered with
       `ctx.disposables`; per-user session cap; tests for each path
-- [ ] Backend tests with a fake exec stream replaying fixture frames
+- [x] Backend tests with a fake exec stream replaying fixture frames (`tests/backend/e2e.test.ts`: real
+      player + protocol ⇄ real relay ⇄ golden server bytes split into 7-byte stdout chunks)
 
 ## Phase 3: Video, input and UI
 
-- [ ] WebCodecs: parse SPS for the `avc1.*` codec string, `VideoDecoder.isConfigSupported`,
+- [x] WebCodecs: parse SPS for the `avc1.*` codec string, `VideoDecoder.isConfigSupported`,
       `optimizeForLatency`; decode Annex B `VideoFrame` payloads; draw to canvas; "unsupported browser" message
-- [ ] `FrameAck` after each decoded output; `RequestKeyframe` after decode errors or queue overflow (see
+- [x] `FrameAck` after each decoded output; `RequestKeyframe` after decode errors or queue overflow (see
       Remote Desktop `rustdesk-video.ts` for the drop-until-keyframe pattern)
-- [ ] Chroma strategy: ship Single420; separate investigation task for Dual420 WebGL recombine
-- [ ] Resize: `Resize{width, height, scale}` from the canvas size and `devicePixelRatio` (headless mode);
+- [x] Chroma strategy: ship Single420 (done; the client advertises only Single420). Dual420 WebGL recombine
+      stays a separate, unscheduled investigation
+- [x] Resize: `Resize{width, height, scale}` from the canvas size and `devicePixelRatio` (headless mode);
       letterbox for mirrored outputs using `view_width/view_height`
-- [ ] Keyboard: `KeyboardEvent.code` → evdev keycode table (tested), focus capture, a release-hotkey,
+- [x] Keyboard: `KeyboardEvent.code` → evdev keycode table (tested), focus capture, a release-hotkey,
       `Locks` when the server lists `lock-state`
-- [ ] Pointer: motion in logical coordinates (`scale_milli`), buttons → evdev `BTN_*`, wheel → `PointerAxis`
+- [x] Pointer: motion in logical coordinates (`scale_milli`), buttons → evdev `BTN_*`, wheel → `PointerAxis`
       (discrete + stop)
-- [ ] Cursor: `CursorShape` ARGB → `ImageData`/CSS cursor cache, `CursorPos` overlay
-- [ ] Reconnect with backoff on non-fatal errors and socket drops; never on 1–255 or 257
-- [ ] Text clipboard both ways behind a user action (offer/request/data/ack), off by default; respect frame
+- [x] Cursor: `CursorShape` ARGB → `ImageData`/CSS cursor cache, `CursorPos` overlay
+- [x] Reconnect with backoff on non-fatal errors and socket drops; never on 1–255 or 257
+- [x] Text clipboard both ways behind a user action (offer/request/data/ack), off by default; respect frame
       clipboard rules
-- [ ] Stats overlay (fps, bitrate, pipeline, chroma, RTT from Ping/Pong)
-- [ ] Error messages for: gliff-server missing, `ERROR_SETUP` (no Hyprland session), version mismatch,
+- [x] Stats overlay (fps, bitrate, pipeline, chroma, RTT from Ping/Pong)
+- [x] Error messages for: gliff-server missing, `ERROR_SETUP` (no Hyprland session), version mismatch,
       `HOST_KEY_UNVERIFIED` / `HOST_KEY_CHANGED` (shown as core sends them), decoder unsupported
 
 ## Phase 4: Packaging, tests and release

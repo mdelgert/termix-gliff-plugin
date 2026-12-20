@@ -7,23 +7,25 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**0.2.0: Check host.** The gliff tab opens from a host or from the sidebar, and **Check host** finds
-`gliff-server` on a host over Termix's SSH connection (`GET /plugin-api/gliff/hosts/:hostId/server`).
-Streaming is not built yet. Capabilities: `ui:surface`, `network:serve`, `hosts:read`, `ssh:connect`,
-`credentials:use`. See [PLAN.md](PLAN.md) for the roadmap and [docs/index.md](docs/index.md) for use.
+**0.3.0: streaming built, not yet tested against a live host.** Phases 1–3 of [PLAN.md](PLAN.md) are in:
+Check host, the SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (WebCodecs
+H.264, keyboard, mouse, cursor, reconnect, stats, opt-in text clipboard). Everything is tested with fakes and
+hand-derived golden protocol bytes; the first run against a real Termix and Hyprland host is Phase 4.
+Capabilities: `ui:surface`, `network:serve`, `hosts:read`, `ssh:connect`, `credentials:use`. User docs:
+[docs/index.md](docs/index.md).
 
-## How it will work
+## How it works
 
 gliff's native client is a GTK app that runs `ssh host gliff-server --stdio` and speaks a small framed CBOR
-protocol carrying H.264 video. This plugin will instead:
+protocol carrying H.264 video. This plugin instead:
 
-1. open an SSH exec channel to `gliff-server --stdio` through Termix's own SSH pipeline (`ctx.ssh`), so jump
+1. opens an SSH exec channel to `gliff-server --stdio` through Termix's own SSH pipeline (`ctx.ssh`), so jump
    hosts, host-key checks and stored credentials work as configured in Termix;
-2. relay the gliff byte stream over a plugin WebSocket to the browser;
-3. parse the protocol in the sandboxed plugin frame, decode H.264 with WebCodecs, draw to a canvas and send
-   keyboard, pointer and frame acks back.
+2. relays the gliff byte stream over a plugin WebSocket to the browser;
+3. parses the protocol in the sandboxed plugin frame, decodes H.264 with WebCodecs, draws to a canvas and
+   sends keyboard, pointer and frame acks back.
 
-Requirements on the remote host will be gliff's: Hyprland running, `gliff-server` installed. Full design,
+Requirements on the remote host are gliff's: Hyprland running, `gliff-server` installed. Full design,
 trade-offs, security notes and open questions: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup

@@ -5,10 +5,11 @@ names where it came from. Upstream commits read for this document are listed in
 [docs/research-notes.md](docs/research-notes.md). When code disagrees with this file, re-check upstream and fix
 whichever is wrong.
 
-Status (0.2.0): Phase 1 done. The plugin has a session tab (host picker, Check host, disabled Connect,
-status line, empty video area) and `GET /plugin-api/gliff/hosts/:hostId/server`. Phase 2 spike 1 is answered
-(section 7, question 1) and the shared contracts for the relay and the protocol are in
-`src/shared/gliff/types.ts` (section 8). No streaming yet.
+Status (0.3.0): Phases 1–3 implemented and tested with fakes and hand-derived golden bytes: Check host
+(`GET /plugin-api/gliff/hosts/:hostId/server`), the relay (`WS /plugin-ws/gliff/session`,
+`src/backend/session.ts`), the protocol (`src/shared/gliff/`) and the WebCodecs player
+(`src/frontend/player/`). Not yet run against a live Termix or Hyprland host (PLAN Phase 4). Spike 1
+(section 9) and the contracts (section 8, `src/shared/gliff/types.ts`) still describe the design as built.
 
 ## 1. Existing-plugin check
 

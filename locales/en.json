@@ -1,7 +1,7 @@
 {
   "plugin": {
     "name": "gliff",
-    "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI. This version checks whether gliff-server is installed on a host; streaming is not built yet."
+    "description": "Work in progress: gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI, streamed through Termix's own SSH connection. Not yet tested against a live host."
   },
   "tab": {
     "title": "gliff",

@@ -7,8 +7,11 @@
  *
  * `stubClientSession()` replaces `createClientSession` per test.
  *
- * Once the real modules are merged these mocks are still harmless (the tab
- * tests never need real CBOR) and can stay or be dropped.
+ * Kept after the merge on purpose: the tab and frame tests check rendering
+ * and registration, not CBOR, and a scripted client session lets them drive
+ * every UI state. The real protocol modules are exercised end to end in
+ * tests/backend/e2e.test.ts (player + relay + golden bytes) and in
+ * tests/shared/.
  */
 import { vi } from "vitest";
 import type { CreateClientSession } from "../../src/shared/gliff/types";
