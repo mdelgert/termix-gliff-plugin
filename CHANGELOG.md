@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0
+
+First stable release. Tested end to end on a Termix server (Docker) against a live Omarchy Hyprland desktop:
+Check host, Connect, live H.264 video decoded with WebCodecs, and keyboard and mouse input. The 0.x versions
+were never published, so everything listed under Added is new to anyone installing from a release.
+
+### Added
+
+- A gliff tab, opened from a host (Open in gliff, or its context menu) or from the sidebar with a host picker
+- Check host: finds `gliff-server` on the host over Termix's SSH connection and shows its path and version
+- Connect: runs `gliff-server --stdio` on the host through Termix's own SSH connection (stored login, jump
+  hosts and host key checks as set up) and streams the desktop into the tab: H.264 decoded in the browser
+  with WebCodecs, keyboard, mouse, wheel and the remote cursor (Shift+Escape releases the keyboard)
+- Automatic reconnect with backoff, stream statistics, and an opt-in text clipboard
+- At most 4 sessions per user; sessions end when your login ends or locks
+
+### Changed
+
+- The plugin is no longer marked work in progress; the manifest and docs describe it as ready to use
+- Docs list what is tested and what is not yet (CPU encoding, jump hosts, an untrusted host key, non-US
+  keyboard layouts, 4:4:4 colour)
+
 ## 0.3.0
 
 ### Added

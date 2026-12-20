@@ -5,11 +5,12 @@ names where it came from. Upstream commits read for this document are listed in
 [docs/research-notes.md](docs/research-notes.md). When code disagrees with this file, re-check upstream and fix
 whichever is wrong.
 
-Status (0.3.0): Phases 1–3 implemented and tested with fakes and hand-derived golden bytes: Check host
+Status (1.0.0): Phases 1–4 done except the registry submission. Check host
 (`GET /plugin-api/gliff/hosts/:hostId/server`), the relay (`WS /plugin-ws/gliff/session`,
 `src/backend/session.ts`), the protocol (`src/shared/gliff/`) and the WebCodecs player
-(`src/frontend/player/`). Not yet run against a live Termix or Hyprland host (PLAN Phase 4). Spike 1
-(section 9) and the contracts (section 8, `src/shared/gliff/types.ts`) still describe the design as built.
+(`src/frontend/player/`) were tested end to end on a Termix Docker server against a live Omarchy Hyprland
+desktop (GPU encoder, direct SSH): Check host, Connect, live H.264 video, keyboard and mouse. Open items are
+in PLAN.md Phase 5.
 
 ## 1. Existing-plugin check
 
@@ -210,12 +211,11 @@ to a Web Worker inside the frame (unverified that frame CSP allows `blob:` worke
 1. **Answered (spike 1, 2026-12-20): viable.** The API 2 proxied `client` from `ctx.ssh.connect` supports
    `client.exec(cmd, { pty: false }, cb)` with a long-lived binary duplex stream, credit-based backpressure
    end to end, and a separate `stderr` stream. Evidence in section 9. Verified by reading SDK types and core
-   source; not yet run against a live Termix (Phase 4 manual test).
-2. Which H.264 profile/level the VA-API and OpenH264 encoders emit, to build the WebCodecs `codec` string
-   (`avc1.PPCCLL`); parse it from the first SPS rather than guessing. Check `VideoDecoder.isConfigSupported`.
-3. Is WebCodecs `VideoDecoder` available inside the sandboxed opaque-origin frame (secure-context rules,
-   Permissions-Policy headers on `/plugin-assets/`)? Remote Desktop's RustDesk player suggests yes; confirm on
-   a real Termix.
+   source, then confirmed live on 0.3.0 (Termix Docker + Omarchy Hyprland).
+2. **Handled:** the player parses the `avc1.PPCCLL` codec string from the first SPS and checks
+   `VideoDecoder.isConfigSupported`; this worked live with the VA-API (GPU) encoder on 0.3.0. The OpenH264
+   (`--video cpu`) stream is not tested yet.
+3. **Answered:** WebCodecs `VideoDecoder` works inside the sandboxed plugin frame (confirmed live on 0.3.0).
 4. Dual420 in the browser: can we get both decoders' planes cheaply and recombine in WebGL at 60 fps? Keep
    Single420 until measured.
 5. Keymap: browsers cannot produce XKB keymap text. Sending `keymap: ""` uses the server default; map

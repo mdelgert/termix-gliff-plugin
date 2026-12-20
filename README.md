@@ -1,18 +1,21 @@
 # termix-plugin-gliff
 
-A [Termix](https://github.com/Termix-SSH/Termix) plugin, in progress, for opening
+A [Termix](https://github.com/Termix-SSH/Termix) plugin for opening
 [gliff](https://github.com/omacom/gliff) sessions (Hyprland remote desktop over SSH) in the Termix browser UI.
 
 It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**0.3.0: streaming built, not yet tested against a live host.** Phases 1–3 of [PLAN.md](PLAN.md) are in:
-Check host, the SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (WebCodecs
-H.264, keyboard, mouse, cursor, reconnect, stats, opt-in text clipboard). Everything is tested with fakes and
-hand-derived golden protocol bytes; the first run against a real Termix and Hyprland host is Phase 4.
-Capabilities: `ui:surface`, `network:serve`, `hosts:read`, `ssh:connect`, `credentials:use`. User docs:
-[docs/index.md](docs/index.md).
+**1.0.0: stable.** Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
+Connect, live H.264 video decoded with WebCodecs, and keyboard and mouse input. It includes Check host, the
+SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (keyboard, mouse, cursor,
+reconnect, stats, opt-in text clipboard). Capabilities: `ui:surface`, `network:serve`, `hosts:read`,
+`ssh:connect`, `credentials:use`. User docs: [docs/index.md](docs/index.md).
+
+Planned after 1.0 (see [PLAN.md](PLAN.md) Phase 4 and 5): testing the CPU encoder, jump hosts and the
+untrusted-host-key path; better non-US keyboard layouts; gliff's 4:4:4 colour (Dual420); and golden protocol
+fixtures captured from the real Rust encoder (today's are derived by hand from upstream's layout).
 
 ## How it works
 
@@ -74,8 +77,8 @@ Follows the Termix plugin rules ([releasing](https://docs.termix.site/develop/re
   an unused id, and a PR to Termix-Registry adding `community/plugins/gliff.json`, followed by an automated
   check, an AI security review and a human review.
 
-This repo is private and nothing has been released or submitted. That happens only when the maintainer
-decides.
+Releases are published on GitHub by the Release workflow, with build provenance. The plugin is not
+submitted to the Termix community registry; that happens only when the maintainer decides.
 
 ## License
 

@@ -2,7 +2,9 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 0.3.0 has everything needed to stream, but it has not yet been tested against a real host. Treat it as a preview and report what you see.
+Version 1.0.0 is the first stable release. It has been tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+
+Not tested yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, and the first connection to a host whose key Termix has not trusted. Keys are sent by position (see below), so non-US layouts may need care. Colour is 4:2:0; gliff's sharper 4:4:4 mode is not supported yet.
 
 ## What the host needs
 

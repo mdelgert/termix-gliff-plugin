@@ -78,13 +78,14 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (0.3.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+- What it does (1.0.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
   menu (host-bound) or the rail (host picker). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
   (fixed command `command -v gliff-server && gliff-server --version`, `src/backend/server-check.ts`).
   **Connect** opens `WS /plugin-ws/gliff/session` (`src/backend/session.ts`), which runs
   `exec 'gliff-server' '--stdio' <allow-listed flags>` with no PTY and relays whole gliff frames; the
   player in `src/frontend/player/` drives the handshake (`src/shared/gliff/handshake.ts`), decodes H.264
-  with WebCodecs and sends input. Not yet run against a live host (PLAN Phase 4).
+  with WebCodecs and sends input. Live-tested on 0.3.0 (Termix Docker + Omarchy Hyprland, GPU encoder,
+  direct SSH); untested paths are in PLAN.md Phase 5.
 - Layout: `src/shared/gliff/` protocol (cbor, frame, messages, handshake; no Termix/DOM imports),
   `src/backend/` (check route, relay, its own header-only `frame-splitter.ts`, `session-options.ts`),
   `src/frontend/` (tab, `protocol.ts` = the only import of the shared codec, `runtime.ts` = this frame's

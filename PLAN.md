@@ -95,14 +95,25 @@ chroma [Single420], features []}}`; handle `HelloAck`, answer `Ping` with `Pong`
 
 ## Phase 4: Packaging, tests and release
 
-- [ ] `npm run pack` → `gliff-<version>.tmxplug`; install on a Termix dev server with
-      `npx termix-plugin dev --server <url> --key <tmx_...>` (key from the environment, never committed)
-- [ ] Manual test against a real Hyprland host with gliff-server (GPU and `--video cpu`), behind a jump host,
-      with an untrusted host key
-- [ ] Run the authz table locally (`node ../Termix/scripts/authz/run.mjs ...`)
-- [ ] Complete `docs/` (index, setup on the remote host, troubleshooting), README, CHANGELOG
-- [ ] Make the repo public — only when Matthew decides (`repository`/`docs` already point at
-      github.com/mdelgert/termix-gliff-plugin); enable immutable releases
-- [ ] Release workflow `dry-run` from `dev-X.Y.Z`, then beta/stable when approved
+- [x] `npm run pack` → `gliff-<version>.tmxplug`; install on a Termix dev server (0.3.0 installed on a
+      Termix Docker server)
+- [x] Manual test against a real Hyprland host with gliff-server: passed on 0.3.0 against an Omarchy
+      Hyprland desktop (GPU encoder, direct SSH, trusted host key): Check host, Connect, live WebCodecs H.264
+      video, keyboard and mouse
+- [x] Run the authz table (the CI `authz` job runs it against a real core on every push; green)
+- [x] Complete `docs/` (index, setup on the remote host, troubleshooting), README, CHANGELOG
+- [x] Make the repo public
+- [x] Release workflow stable run from `dev-1.0.0` (1.0.0)
 - [ ] Community registry submission (`community/plugins/gliff.json`, see AGENTS.md) — do not submit without
       Matthew's explicit approval
+
+## Phase 5: after 1.0
+
+- [ ] Manual tests not yet done: `--video cpu`, a host behind a jump host, a host whose key is not trusted
+      yet (expect core's `HOST_KEY_UNVERIFIED` message), Termix behind a reverse proxy
+- [ ] Golden fixtures captured from the real Rust encoder or a `gliff-probe` capture (today's are hand-derived)
+- [ ] Non-US keyboard layouts: keys go by position with the server's default keymap; consider sending XKB
+      keymap text or layout names
+- [ ] Dual420 (4:4:4) WebGL recombine
+- [ ] Check `FrameAck` timing (sent on decoder output; upstream acks on submit) against gliff's rate control
+- [ ] Turn on immutable releases in the repo settings, if not already on
