@@ -45,3 +45,22 @@ supervisor.ts,transport-bridge.ts}`, `src/backend/plugins/sandbox/child/{runtime
 `gh search repos "termix gliff"`: 0. `gh search repos gliff --owner Termix-SSH`: 0. `gh search issues gliff
 --owner Termix-SSH`: 0. `gh search issues termix --repo omacom/gliff`: 0. Registry indexes: 80 official,
 18 community, none gliff.
+
+## Protocol implementation (`src/shared/gliff/`, Wave 2)
+
+Written against omacom/gliff `09b7686aaa3015b0e3f14d027a11111f3de74e59` (`crates/gliff-proto/src/{frame.rs,msg.rs,
+clipboard.rs,cbor.rs}`, plus `crates/gliff-transport/src/lib.rs` for how unknown messages are skipped). Re-read
+these files before changing `frame.ts`, `cbor.ts`, `messages.ts` or `handshake.ts` against a newer upstream
+commit, and update the SHA here.
+
+- Wire shape: a message is `[variant, [fields...]]`; a unit variant is `[variant, []]`; `None` is CBOR null; an
+  `index_only` enum is a bare unsigned integer; a `ClipboardItem` is `[0, [mime]]` or `[1, [index]]`.
+- Compatibility rules mirrored: an unknown message variant is skipped (its payload is skipped by the header);
+  extra trailing fields are ignored; a missing trailing optional field is absent; an unknown enum value inside a
+  known message fails that message, except the optional `pipeline` (read as absent) and the `Hello` codec /
+  chroma lists (unknown entries dropped).
+- Golden fixtures (`tests/fixtures/golden.ts`) were derived by hand from minicbor's layout, not produced by the
+  upstream binary (no Rust toolchain was available). If a real capture or a `cargo test` dump becomes available,
+  add it next to them.
+- Deliberately stricter than upstream: a `VideoFrame`, `CursorShape` or `ClipboardData` whose frame payload
+  length differs from the length the message declares is reported as an error instead of being sliced.
