@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.0
+
+gliff can now be set up per host. Turn it on in a host's Edit Host and the host gets a gliff button that
+connects in one click. Hosts without it on work as before, from the host context menu and the sidebar.
+No new capabilities.
+
+### Added
+
+- A **gliff** section in Edit Host (advanced view, with the SSH settings): **Enable gliff**, plus an optional
+  **Video encoder** (Auto, GPU or CPU, sent as `--video`) and **Low bandwidth** (`--low-bandwidth`). The
+  backend reads them for every session to that host and checks them again before use; options the browser
+  sends still win
+- A gliff button on the host row of every host with gliff on. It opens the host's gliff tab and connects at
+  once. It is a connect action with a low priority, so it never replaces the host's default connection
+- The sidebar host picker lists hosts with gliff on first, marked "(gliff on)"
+
+### Changed
+
+- **Open in gliff** (no row button, opens the tab without connecting) is now offered only for SSH hosts
+  without gliff on; hosts with gliff on use the new button instead. The host context menu still opens the
+  tab for any host
+
 ## 1.0.1
 
 No changes to the plugin itself. This is the first release signed with this repo's own key and listed in

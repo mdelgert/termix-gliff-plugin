@@ -2,7 +2,7 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 1.0.0 is the first stable release. It has been tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+Version 1.1.0 adds a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
 
 Not tested yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, and the first connection to a host whose key Termix has not trusted. Keys are sent by position (see below), so non-US layouts may need care. Colour is 4:2:0; gliff's sharper 4:4:4 mode is not supported yet.
 
@@ -23,12 +23,22 @@ As a Termix admin: **Plugins → Registries → Add registry**, paste
 confirm the key fingerprint is `656af649afc42603`, click **Trust and add**, then install **gliff** from
 **Plugins → Browse**. A plugin only updates from the registry it was installed from.
 
+## Turn gliff on for a host
+
+1. Open the host in **Edit Host** and switch to the advanced view. The **gliff** section sits with the SSH settings.
+2. Turn on **Enable gliff** and save. Optionally pick a **Video encoder** (Auto lets gliff-server choose, or GPU or CPU) and turn on **Low bandwidth** for slow links.
+3. The host's row now shows a gliff button. Click it to open the host's gliff tab and connect straight away.
+
+The button never replaces the host's default connection: clicking the host itself still opens a terminal (or whatever its default is). Clicking the button again while that host's tab is open brings the tab back without reconnecting. A tab restored after a page reload waits for **Connect**.
+
+The video encoder and low bandwidth choices apply to every session to that host while gliff is on for it, wherever the session was opened. Hosts without gliff turned on still work from the host context menu and the sidebar.
+
 ## Open a session
 
 1. Install the plugin. The easiest way is this repo's custom registry (below), so Termix offers updates; Plugins, Install from file, with developer mode on, also works. Using it needs the **Use gliff** permission, which admins and users get by default, and connect access to the host.
-2. Choose **Open in gliff** on a host (or in its context menu), or open the gliff tab from the sidebar and pick a host.
+2. Click the host's gliff button (hosts with gliff on, see above; this connects at once), choose **Open in gliff** in a host's context menu, or open the gliff tab from the sidebar and pick a host. The sidebar lists hosts with gliff on first, marked (gliff on).
 3. Optionally click **Check host** to confirm `gliff-server` is installed.
-4. Click **Connect**. The status line goes through Connecting, Starting gliff-server, Negotiating the stream, then Connected.
+4. Click **Connect** (the host's gliff button does this for you). The status line goes through Connecting, Starting gliff-server, Negotiating the stream, then Connected.
 5. Click the picture to send your keyboard and mouse to the remote. Press **Shift+Escape** to release the keyboard.
 6. Click **Disconnect** when you are done. The remote session ends cleanly.
 
@@ -53,7 +63,7 @@ It shows the path and version it found, says gliff-server is not installed, or s
 
 ## What runs on the host
 
-Connect runs exactly this, with only the options listed below added, each checked and shell-quoted:
+Connect runs exactly this, with only the options listed below added, each checked and shell-quoted. The host's gliff section in Edit Host adds `--video gpu|cpu` and `--low-bandwidth`; stored values are checked again before use:
 
 ```sh
 exec gliff-server --stdio

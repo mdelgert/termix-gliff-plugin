@@ -11,6 +11,8 @@ import {
   VideoPipeline,
   type SessionState,
 } from "../shared/gliff/types.js";
+import { gliffEnabled } from "../shared/gliff/host-settings.js";
+import { autoConnectRequest } from "./auto-connect.js";
 import { checkHost, type CheckMessage } from "./check.js";
 import { MAX_RECONNECT_ATTEMPTS } from "./player/backoff.js";
 import { browserWebCodecs } from "./player/decoder.js";
@@ -52,7 +54,7 @@ interface Live {
  * installed; Connect opens the relay socket and plays the stream on the
  * canvas, with keyboard, pointer, optional text clipboard and stats.
  */
-export function GliffTab({ host }: TabProps) {
+export function GliffTab({ host, tab }: TabProps) {
   const { t } = useTranslation();
   const api = usePluginApi();
   const { hosts, loaded } = useHosts();
@@ -80,10 +82,15 @@ export function GliffTab({ host }: TabProps) {
   const clipboardOnRef = useRef(false);
   clipboardOnRef.current = clipboardOn;
 
+  const autoAt = host ? autoConnectRequest(tab?.data) : null;
+  const handledAuto = useRef<number | null>(null);
+  const activeRef = useRef(false);
+
   const hostId = host?.id ?? picked;
   const hostNumber = Number(hostId);
   const phase = state.phase;
   const active = ACTIVE.has(phase);
+  activeRef.current = active;
 
   const runCheck = async () => {
     if (!hostId) return;
@@ -195,6 +202,15 @@ export function GliffTab({ host }: TabProps) {
     session.connect();
   };
 
+  // Opened from the host row's gliff button: connect at once, once per
+  // click. A tab that is already connected or connecting is left alone.
+  useEffect(() => {
+    if (autoAt === null || handledAuto.current === autoAt) return;
+    handledAuto.current = autoAt;
+    if (!activeRef.current) connect();
+    // connect reads refs only, so the effect runs per new request.
+  }, [autoAt]);
+
   const toggleClipboard = (value: boolean) => {
     setClipboardOn(value);
     live.current?.session.setClipboardEnabled(value);
@@ -237,10 +253,9 @@ export function GliffTab({ host }: TabProps) {
               setPicked(value);
               setMessage(null);
             }}
-            options={hosts.map((h) => ({
-              value: String(h.id),
-              label: h.name || h.ip,
-            }))}
+            options={pickerOptions(hosts, (name) =>
+              t("tab.enabledHost", { name }),
+            )}
           />
         )}
         <Button
@@ -406,6 +421,28 @@ export function GliffTab({ host }: TabProps) {
       <p className="text-xs text-muted-foreground">{t("tab.about")}</p>
     </div>
   );
+}
+
+/**
+ * The sidebar picker's hosts: those with gliff on in Edit Host first and
+ * marked, then the rest, each group in the shell's order.
+ */
+export function pickerOptions(
+  hosts: ReadonlyArray<{ id: string | number; name?: string; ip?: string }>,
+  markEnabled: (name: string) => string,
+): { value: string; label: string }[] {
+  const enabled = hosts.filter((h) => gliffEnabled(h));
+  const others = hosts.filter((h) => !gliffEnabled(h));
+  return [
+    ...enabled.map((h) => ({
+      value: String(h.id),
+      label: markEnabled(h.name || h.ip || String(h.id)),
+    })),
+    ...others.map((h) => ({
+      value: String(h.id),
+      label: h.name || h.ip || String(h.id),
+    })),
+  ];
 }
 
 function chromaKey(chroma: ChromaMode | undefined): string {

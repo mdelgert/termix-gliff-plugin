@@ -1,5 +1,5 @@
 import "./stub-protocol";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   renderWithApp,
@@ -12,6 +12,15 @@ import manifestJson from "../../manifest.json";
 import locales from "../../locales/en.json";
 
 const manifest = manifestJson as unknown as PluginManifest;
+
+const ENABLED_HOST = {
+  id: "9",
+  name: "studio",
+  ip: "10.0.0.9",
+  port: 22,
+  enableSsh: true,
+  pluginSettings: { gliff: { enableGliff: true } },
+};
 
 const HOSTS = [
   { id: "7", name: "desk", ip: "10.0.0.7", port: 22, enableSsh: true },
@@ -59,17 +68,87 @@ describe(`${manifest.id} activate`, () => {
     expect(rendered.registered.railItems()).toEqual([
       expect.objectContaining({ id: "gliff", permission: "gliff.use" }),
     ]);
-    expect(rendered.registered.hostActions()).toEqual([
-      expect.objectContaining({ id: "gliff", tabType: "gliff" }),
-    ]);
+    expect(
+      rendered.registered.hostActions().map((a) => [a.id, a.tabType]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["gliff-connect", "gliff"],
+        ["gliff", "gliff"],
+      ]),
+    );
+    expect(rendered.registered.hostActions()).toHaveLength(2);
   });
 
-  it("offers the host action only for hosts with SSH on", async () => {
+  it("offers only the 1.0 Open in gliff entry for hosts without gliff on", async () => {
     rendered = await renderWithApp(plugin, { manifest, locales });
-    expect(rendered.registered.hostActionsFor(HOSTS[0])).toHaveLength(1);
+    const actions = rendered.registered.hostActionsFor(HOSTS[0]);
+    expect(actions.map((a) => a.id)).toEqual(["gliff"]);
+    expect(actions[0]).toMatchObject({ kind: "open", tray: false });
     expect(
       rendered.registered.hostActionsFor({ ...HOSTS[0], enableSsh: false }),
     ).toHaveLength(0);
+  });
+
+  it("puts a gliff connect button on hosts with gliff on in Edit Host", async () => {
+    rendered = await renderWithApp(plugin, { manifest, locales });
+    const actions = rendered.registered.hostActionsFor(ENABLED_HOST);
+    expect(actions.map((a) => a.id)).toEqual(["gliff-connect"]);
+    expect(actions[0]).toMatchObject({
+      kind: "connect",
+      tray: true,
+      tabType: "gliff",
+      titleKey: "gliff:hostAction.connect",
+    });
+    // Below the SSH terminal (100), so gliff never becomes the default.
+    expect(actions[0]!.priority).toBeLessThan(30);
+    expect(
+      rendered.registered.hostActionsFor({ ...ENABLED_HOST, enableSsh: false }),
+    ).toHaveLength(0);
+  });
+
+  it("the button opens the host's gliff tab with a fresh connect request", async () => {
+    rendered = await renderWithApp(plugin, { manifest, locales });
+    const [action] = rendered.registered.hostActionsFor(ENABLED_HOST);
+    const openTab = vi.fn();
+    const before = Date.now();
+    action!.run!(ENABLED_HOST as never, { openTab } as never);
+    expect(openTab).toHaveBeenCalledTimes(1);
+    const [host, type, options] = openTab.mock.calls[0]!;
+    expect(host).toMatchObject({ id: "9", name: "studio" });
+    expect(type).toBe("gliff");
+    const at = (options as { data: { autoConnect: { at: number } } }).data
+      .autoConnect.at;
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("declares the Edit Host section and has every label", () => {
+    const section = manifest.contributes?.settings?.host;
+    expect(section).toMatchObject({
+      enableKey: "enableGliff",
+      editorGroup: "ssh",
+    });
+    const keys = [
+      section!.enableLabelKey!,
+      section!.enableDescriptionKey!,
+      ...section!.fields.flatMap((f) => [
+        f.labelKey!,
+        f.descriptionKey!,
+        ...(f.options ?? []).map((o) => o.labelKey),
+      ]),
+      "hostAction.connect",
+      "hostAction.title",
+      "tab.enabledHost",
+    ];
+    for (const key of keys) {
+      const value = key
+        .split(".")
+        .reduce<unknown>(
+          (node, part) => (node as Record<string, unknown>)?.[part],
+          locales,
+        );
+      expect(typeof value, key).toBe("string");
+    }
   });
 
   it("shows the session shell from the locale file", async () => {
@@ -157,6 +236,23 @@ describe(`${manifest.id} activate`, () => {
       await screen.findByRole("button", { name: locales.tab.check }),
     );
     expect((await screen.findByRole("alert")).textContent).toBe(coreMessage);
+  });
+
+  it("lists hosts with gliff on first in the sidebar picker, marked", async () => {
+    rendered = await renderWithApp(plugin, {
+      manifest,
+      locales,
+      hosts: [...HOSTS, ENABLED_HOST],
+    });
+    rendered.renderTab("gliff", { isVisible: true });
+    const picker = await screen.findByRole("combobox");
+    fireEvent.keyDown(picker, { key: "Enter" });
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "studio (gliff on)",
+      "desk",
+      "laptop",
+    ]);
   });
 
   it("keeps plugin.name and plugin.description in step with the manifest", () => {

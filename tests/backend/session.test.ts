@@ -291,6 +291,53 @@ describe("WS /plugin-ws/gliff/session: opening", () => {
     );
   });
 
+  it("adds the host's Edit Host overrides when gliff is on for it", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "video", "cpu");
+    await h.mock.ctx.settings.setHost(HOST.id, "lowBandwidth", true);
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--low-bandwidth' '--video' 'cpu'",
+    );
+  });
+
+  it("ignores the overrides while gliff is off for the host", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "video", "cpu");
+    await h.mock.ctx.settings.setHost(HOST.id, "lowBandwidth", true);
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
+  });
+
+  it("lets the browser's checked options win over the host's", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "video", "cpu");
+    await openRelay(h, { video: "gpu" });
+    expect(h.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--video' 'gpu'",
+    );
+  });
+
+  it("never puts a bad stored value on the command line", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "video", "gpu; rm -rf /");
+    await h.mock.ctx.settings.setHost(HOST.id, "lowBandwidth", "yes");
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
+  });
+
+  it("runs with gliff-server's defaults when reading host settings fails", async () => {
+    const h = await start();
+    vi.spyOn(h.mock.ctx.settings, "getHost").mockRejectedValue(
+      new Error("settings store down"),
+    );
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
+  });
+
   it("refuses a caller without gliff.use (4403) before touching SSH", async () => {
     const h = await start({ permissions: [] });
     const socket = h.socket();

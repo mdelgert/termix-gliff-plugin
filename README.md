@@ -7,7 +7,7 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.0.1: stable.** Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
+**1.1.0: stable.** Adds a per-host gliff section in Edit Host and a gliff connect button on host rows (see below). Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
 Connect, live H.264 video decoded with WebCodecs, and keyboard and mouse input. It includes Check host, the
 SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (keyboard, mouse, cursor,
 reconnect, stats, opt-in text clipboard). Capabilities: `ui:surface`, `network:serve`, `hosts:read`,
@@ -16,6 +16,15 @@ reconnect, stats, opt-in text clipboard). Capabilities: `ui:surface`, `network:s
 Planned after 1.0 (see [PLAN.md](PLAN.md) Phase 4 and 5): testing the CPU encoder, jump hosts and the
 untrusted-host-key path; better non-US keyboard layouts; gliff's 4:4:4 colour (Dual420); and golden protocol
 fixtures captured from the real Rust encoder (today's are derived by hand from upstream's layout).
+
+## Per-host gliff (Edit Host) and the host's gliff button
+
+Open a host in **Edit Host** (advanced view, with the SSH settings) and turn on **Enable gliff**. Two optional
+settings sit under it: **Video encoder** (Auto, GPU or CPU, which becomes `gliff-server --video`) and **Low
+bandwidth** (`--low-bandwidth`). Save, and the host's row in the host list gets a gliff button: one click opens
+that host's gliff tab and connects. The button has a low priority, so it never becomes the host's default
+connection. The host context menu (**Open in gliff**) and the sidebar tab keep working for every SSH host; the
+sidebar picker lists gliff-enabled hosts first, marked "(gliff on)". Details: [docs/index.md](docs/index.md).
 
 ## Install from Custom Registry
 

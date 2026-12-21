@@ -78,8 +78,15 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (1.0.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
-  menu (host-bound) or the rail (host picker). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
+- What it does (1.1.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+  menu (host-bound) or the rail (host picker). Per host: `contributes.settings.host` (enableKey
+  `enableGliff`, fields `video` auto/gpu/cpu and `lowBandwidth`; keys and parsing in
+  `src/shared/gliff/host-settings.ts`). Hosts with it on get the `gliff-connect` host action (kind `connect`,
+  priority 20 so it never becomes the default, `tray: true` = the row button); its `run` opens the tab with
+  `data.autoConnect.at`, which the tab honours once and only while under 60 s old (tab data survives reloads;
+  `src/frontend/auto-connect.ts`). Other SSH hosts keep the 1.0 `gliff` open action (no row button). The
+  backend reads the host's `video`/`lowBandwidth` with `ctx.settings.getHost` and merges them under the
+  browser's options (`src/backend/host-settings.ts`); no capability needed. **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
   (fixed command `command -v gliff-server && gliff-server --version`, `src/backend/server-check.ts`).
   **Connect** opens `WS /plugin-ws/gliff/session` (`src/backend/session.ts`), which runs
   `exec 'gliff-server' '--stdio' <allow-listed flags>` with no PTY and relays whole gliff frames; the

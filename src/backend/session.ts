@@ -28,6 +28,8 @@ import {
   buildServerCommand,
   parseRelayOpen,
 } from "./session-options.js";
+import { loadHostSessionOptions } from "./host-settings.js";
+import { mergeSessionOptions } from "../shared/gliff/host-settings.js";
 
 /** Time the client has to send `open` after the socket opens. */
 export const OPEN_TIMEOUT_MS = 15_000;
@@ -488,6 +490,9 @@ function startSession(
       fail("host_not_found", "Host not found");
       return;
     }
+    // The host's gliff section in Edit Host (video encoder, low bandwidth).
+    const hostOptions = await loadHostSessionOptions(ctx, request.hostId);
+    if (state !== "opening") return;
     if (!hooks.reserve(userId)) {
       fail(
         "too_many_sessions",
@@ -496,7 +501,9 @@ function startSession(
       return;
     }
     reserved = true;
-    const command = buildServerCommand(request.options ?? {});
+    const command = buildServerCommand(
+      mergeSessionOptions(hostOptions, request.options ?? {}),
+    );
 
     status("connecting");
     let conn: PluginSshConnection<RelayClient>;

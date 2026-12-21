@@ -14,7 +14,8 @@
     "connect": "Connect",
     "canvasEmpty": "No session",
     "about": "gliff streams a Hyprland desktop over SSH. The host needs Hyprland running for your user and gliff-server on the PATH of non-interactive SSH sessions.",
-    "disconnect": "Disconnect"
+    "disconnect": "Disconnect",
+    "enabledHost": "{{name}} (gliff on)"
   },
   "status": {
     "idle": "Not connected",
@@ -42,7 +43,8 @@
     }
   },
   "hostAction": {
-    "title": "Open in gliff"
+    "title": "Open in gliff",
+    "connect": "gliff"
   },
   "permissions": {
     "use": {
@@ -105,6 +107,25 @@
       "setup": "gliff-server could not start a stream. The host needs Hyprland running for your user. {{message}}",
       "endedByHost": "The user on the remote host ended the session.",
       "gliff": "gliff-server reported an error: {{message}}"
+    }
+  },
+  "settings": {
+    "host": {
+      "enable": {
+        "label": "Enable gliff",
+        "description": "Show a gliff button on this host that opens its Hyprland desktop and connects at once. The host needs gliff-server installed."
+      },
+      "video": {
+        "label": "Video encoder",
+        "description": "Which encoder gliff-server uses on this host. Auto lets gliff-server choose.",
+        "auto": "Auto",
+        "gpu": "GPU",
+        "cpu": "CPU"
+      },
+      "lowBandwidth": {
+        "label": "Low bandwidth",
+        "description": "Ask gliff-server for a lighter stream, for slow links."
+      }
     }
   }
 }

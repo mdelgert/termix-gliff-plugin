@@ -21,6 +21,11 @@ import locales from "../../locales/en.json";
 import { ChromaMode, Codec, VideoPipeline } from "../../src/shared/gliff/types";
 import type { ClientSessionEvent } from "../../src/shared/gliff/types";
 import { FakeSocket, KEYFRAME, picture } from "./player/fakes";
+import {
+  AUTO_CONNECT_MAX_AGE_MS,
+  autoConnectData,
+  autoConnectRequest,
+} from "../../src/frontend/auto-connect";
 
 const manifest = manifestJson as unknown as PluginManifest;
 const HOST = {
@@ -71,7 +76,7 @@ afterEach(async () => {
   setApp(null);
 });
 
-async function renderHostTab() {
+async function renderHostTab(tab?: Record<string, unknown>) {
   rendered = await renderWithApp(plugin, { manifest, locales, hosts: [HOST] });
   // Give the tab a socket source, as the shell's app has.
   const real = (await import("../../src/frontend/runtime")).getApp();
@@ -85,7 +90,11 @@ async function renderHostTab() {
       };
     },
   } as never);
-  rendered.renderTab("gliff", { isVisible: true, host: HOST });
+  rendered.renderTab("gliff", {
+    isVisible: true,
+    host: HOST,
+    ...(tab ? { tab } : {}),
+  });
 }
 
 let decoderOutputs: Array<(p: unknown) => void>;
@@ -119,6 +128,59 @@ function stubWebCodecs() {
     },
   );
 }
+
+describe("session tab: opened from the host's gliff button", () => {
+  it("connects at once for a fresh request", async () => {
+    stubWebCodecs();
+    await renderHostTab({ id: "t1", data: autoConnectData() });
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    expect(wsRequests).toEqual(["/session"]);
+    expect(
+      await screen.findByRole("button", { name: locales.tab.disconnect }),
+    ).toBeTruthy();
+  });
+
+  it("waits for Connect when the request is stale (a restored tab)", async () => {
+    stubWebCodecs();
+    await renderHostTab({
+      id: "t1",
+      data: autoConnectData(Date.now() - AUTO_CONNECT_MAX_AGE_MS - 1_000),
+    });
+    expect(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    ).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("waits for Connect when opened without a request", async () => {
+    stubWebCodecs();
+    await renderHostTab({ id: "t1", data: {} });
+    await screen.findByRole("button", { name: locales.tab.connect });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sockets).toHaveLength(0);
+  });
+});
+
+describe("auto-connect request", () => {
+  it("is fresh only within its window", () => {
+    const now = 1_000_000;
+    expect(autoConnectRequest(autoConnectData(now), now)).toBe(now);
+    expect(
+      autoConnectRequest(autoConnectData(now - AUTO_CONNECT_MAX_AGE_MS), now),
+    ).toBe(now - AUTO_CONNECT_MAX_AGE_MS);
+    expect(
+      autoConnectRequest(
+        autoConnectData(now - AUTO_CONNECT_MAX_AGE_MS - 1),
+        now,
+      ),
+    ).toBeNull();
+    expect(autoConnectRequest(autoConnectData(now + 5), now)).toBeNull();
+    expect(autoConnectRequest(undefined, now)).toBeNull();
+    expect(autoConnectRequest({ autoConnect: true }, now)).toBeNull();
+    expect(autoConnectRequest({ autoConnect: { at: "x" } }, now)).toBeNull();
+  });
+});
 
 describe("session tab", () => {
   it("explains a browser with no WebCodecs", async () => {
