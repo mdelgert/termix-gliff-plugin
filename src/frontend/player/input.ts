@@ -86,6 +86,14 @@ export class InputController {
     on("pointercancel", (e) => this.onPointerUp(e));
     on("wheel", (e) => this.onWheel(e), { passive: false });
     on("contextmenu", (e) => e.preventDefault());
+    // Leaving the window (alt-tab, another frame) must not leave keys held
+    // on the remote.
+    const view = el.ownerDocument?.defaultView;
+    if (view) {
+      const release = () => this.releaseAll();
+      view.addEventListener("blur", release);
+      this.cleanups.push(() => view.removeEventListener("blur", release));
+    }
   }
 
   detach(): void {
@@ -148,6 +156,8 @@ export class InputController {
       this.setCaptured(false);
       return;
     }
+    // An input method is composing: its keys are not physical presses.
+    if (e.isComposing) return;
     const keycode = evdevKey(e.code);
     if (keycode === undefined) return;
     e.preventDefault();
@@ -186,7 +196,8 @@ export class InputController {
 
   private onPointerDown(e: PointerEvent): void {
     const button = evdevButton(e.button);
-    this.o.element.focus();
+    // preventScroll: focusing must not jump the tab's scroll position.
+    this.o.element.focus({ preventScroll: true });
     try {
       this.o.element.setPointerCapture(e.pointerId);
     } catch {

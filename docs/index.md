@@ -2,9 +2,9 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 1.1.0 adds a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+Version 1.2.0 adds screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
 
-Not tested yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, and the first connection to a host whose key Termix has not trusted. Keys are sent by position (see below), so non-US layouts may need care. Colour is 4:2:0; gliff's sharper 4:4:4 mode is not supported yet.
+Not tested against a live host yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, the first connection to a host whose key Termix has not trusted, and the 1.2.0 additions (headless screen, 4:4:4 colour, picture clipboard, keyboard layouts). They follow upstream gliff's own client and are covered by tests.
 
 ## What the host needs
 
@@ -26,12 +26,16 @@ confirm the key fingerprint is `656af649afc42603`, click **Trust and add**, then
 ## Turn gliff on for a host
 
 1. Open the host in **Edit Host** and switch to the advanced view. The **gliff** section sits with the SSH settings.
-2. Turn on **Enable gliff** and save. Optionally pick a **Video encoder** (Auto lets gliff-server choose, or GPU or CPU) and turn on **Low bandwidth** for slow links.
+2. Turn on **Enable gliff** and save. Optionally:
+   - **Video encoder**: Auto lets gliff-server choose, or GPU or CPU.
+   - **Low bandwidth** for slow links (also keeps colour at 4:2:0).
+   - **Screen**: **Auto (focused monitor)** shows the monitor in focus, as before. **Private headless screen** gives the session a screen of its own that nobody at the host sees, sized to the gliff tab and resized when the tab changes size (`--headless`). **Specific monitor** shows one monitor; enter its **Monitor name** as Hyprland calls it (`hyprctl monitors` lists them, for example `DP-1` or `HDMI-A-1`).
+   - **Keyboard layout**: your keyboard's XKB layout, such as `de`, `fr`, `gb`, `ch(fr)` or `us(intl)`. Leave it empty to type with the remote's own layout.
 3. The host's row now shows a gliff button. Click it to open the host's gliff tab and connect straight away.
 
 The button never replaces the host's default connection: clicking the host itself still opens a terminal (or whatever its default is). Clicking the button again while that host's tab is open brings the tab back without reconnecting. A tab restored after a page reload waits for **Connect**.
 
-The video encoder and low bandwidth choices apply to every session to that host while gliff is on for it, wherever the session was opened. Hosts without gliff turned on still work from the host context menu and the sidebar.
+These choices apply to every session to that host while gliff is on for it, wherever the session was opened. The tab's **Options** can override screen and keyboard for one session. Hosts without gliff turned on still work from the host context menu and the sidebar.
 
 ## Open a session
 
@@ -39,17 +43,28 @@ The video encoder and low bandwidth choices apply to every session to that host 
 2. Click the host's gliff button (hosts with gliff on, see above; this connects at once), choose **Open in gliff** in a host's context menu, or open the gliff tab from the sidebar and pick a host. The sidebar lists hosts with gliff on first, marked (gliff on).
 3. Optionally click **Check host** to confirm `gliff-server` is installed.
 4. Click **Connect** (the host's gliff button does this for you). The status line goes through Connecting, Starting gliff-server, Negotiating the stream, then Connected.
-5. Click the picture to send your keyboard and mouse to the remote. Press **Shift+Escape** to release the keyboard.
+5. Click the picture to send your keyboard and mouse to the remote. Press **Shift+Escape** to release the keyboard. Switching to another window also lets go of any held keys.
 6. Click **Disconnect** when you are done. The remote session ends cleanly.
 
-Keys are sent by position, as on a US layout; the remote's own keyboard layout decides what they type. Caps Lock and Num Lock follow yours.
+Before **Connect**, **Options** lets you pick for this session:
+
+- **Screen**: Host default (what Edit Host says), the focused monitor, a private headless screen, or a specific monitor by name. A monitor name that is not valid is refused before connecting.
+- **Keyboard layout**: Host default, the remote's own layout, or one of the common layouts listed.
+- **Show local pointer** (headless screen only): a headless screen draws the remote pointer into the picture, so your own pointer is hidden over it. Turn this on to see both.
+
+Keys are sent by position (evdev key codes). Which character they type depends on the keymap: with a keyboard layout chosen, the tab sends gliff-server an XKB keymap for it (`pc+<layout>+inet(evdev)`, compiled on the host from its own XKB data, as upstream gliff's client does), so keys type what your keyboard says. With none, the remote's own layout decides. Caps Lock and Num Lock follow yours.
+
+The picture is fitted to the tab without scrollbars and snapped to whole screen pixels. Colour is 4:4:4 (Dual420, sharp coloured text) when your browser has WebGL2 and `VideoFrame.copyTo` and gliff-server agrees (not with Low bandwidth, and not with the CPU encoder unless it runs with `--full-chroma`); otherwise 4:2:0. If 4:4:4 cannot be drawn, the tab reconnects once asking for 4:2:0. The stats line shows which one is in use.
 
 If the connection drops or the host reports a setup problem, the tab reconnects on its own with growing waits. It does not reconnect when the versions do not match or when the person at the remote ended the session.
 
 ## Extras
 
 - **Stream statistics**: frames per second, bitrate, size, encoder (GPU or CPU), chroma and round trip time.
-- **Text clipboard**: off by default. Turn on **Share text clipboard**, then use **Send my clipboard** and **Get remote clipboard**. Nothing leaves your clipboard until you click, and the remote can only read text you offered.
+- **Clipboard**: off by default. Turn on **Share clipboard** in Options, then use **Send my clipboard**, **Get remote clipboard** and **Get remote picture**. Nothing leaves your clipboard until you click, and the remote can only read what you offered.
+  - Send offers your clipboard's text and, if the browser lets the page read it, a picture (PNG, JPEG, WebP, GIF or BMP, up to 16 MB).
+  - Get remote picture shows the remote's picture with a **Download picture** link. Termix plugins can't put pictures on your clipboard, so download it instead.
+  - Files are not transferred.
 
 ## Check host
 
@@ -63,13 +78,13 @@ It shows the path and version it found, says gliff-server is not installed, or s
 
 ## What runs on the host
 
-Connect runs exactly this, with only the options listed below added, each checked and shell-quoted. The host's gliff section in Edit Host adds `--video gpu|cpu` and `--low-bandwidth`; stored values are checked again before use:
+Connect runs exactly this, with only the options listed below added, each checked and shell-quoted. The host's gliff section in Edit Host adds `--video gpu|cpu`, `--low-bandwidth`, `--headless` or `--output <name>`; stored values are checked again before use, and a screen picked in the tab replaces the host's (never both):
 
 ```sh
 exec gliff-server --stdio
 ```
 
-Allowed options: `--output <name>`, `--headless`, `--low-bandwidth`, `--video gpu|cpu`, `--capture auto|dmabuf|shm`, `--bitrate <bps>`. No terminal is allocated. gliff-server's error output is kept (up to 16 KB) to explain failures.
+Allowed options: `--output <name>` (letters, digits, `.`, `_`, `-`; `auto` is the focused monitor), `--headless`, `--low-bandwidth`, `--video gpu|cpu`, `--capture auto|dmabuf|shm`, `--bitrate <bps>`. No terminal is allocated. gliff-server's error output is kept (up to 16 KB) to explain failures.
 
 ## Permissions and capabilities
 
@@ -88,3 +103,6 @@ Each user can have at most 4 sessions open at once. A session ends when you sign
 - **Setup error / no Hyprland session**: log in to Hyprland on the host as the same user, then connect again.
 - **Host key message**: open a terminal to the host once in Termix to check and trust its key.
 - **This browser cannot decode the video**: use a browser with WebCodecs H.264 support (see above).
+- **Specific monitor shows the focused one**: check the **Monitor name** against `hyprctl monitors` on the host. A name gliff-server does not know is an error from gliff-server.
+- **Keys type the wrong characters**: set **Keyboard layout** to your keyboard's layout (or choose the remote's own layout in Options).
+- **Two pointers on a headless screen**: turn off **Show local pointer** in Options.

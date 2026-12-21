@@ -329,6 +329,62 @@ describe("WS /plugin-ws/gliff/session: opening", () => {
     expect(h.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
   });
 
+  it("opens the host's private headless screen", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "screen", "headless");
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--headless'",
+    );
+  });
+
+  it("shows the host's named monitor", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "screen", "output");
+    await h.mock.ctx.settings.setHost(HOST.id, "outputName", "DP-1");
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--output' 'DP-1'",
+    );
+  });
+
+  it("drops a bad stored monitor name and an unknown screen", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "screen", "output");
+    await h.mock.ctx.settings.setHost(HOST.id, "outputName", "DP-1'; reboot");
+    await openRelay(h);
+    expect(h.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
+
+    const h2 = await start();
+    await h2.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h2.mock.ctx.settings.setHost(HOST.id, "screen", "--headless");
+    await openRelay(h2);
+    expect(h2.exec.mock.calls[0]![0]).toBe("exec 'gliff-server' '--stdio'");
+  });
+
+  it("lets the session's screen replace the host's, never adding both", async () => {
+    const h = await start();
+    await h.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h.mock.ctx.settings.setHost(HOST.id, "screen", "headless");
+    await h.mock.ctx.settings.setHost(HOST.id, "video", "cpu");
+    await openRelay(h, { output: "auto" });
+    expect(h.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--output' 'auto' '--video' 'cpu'",
+    );
+
+    const h2 = await start();
+    await h2.mock.ctx.settings.setHost(HOST.id, "enableGliff", true);
+    await h2.mock.ctx.settings.setHost(HOST.id, "screen", "output");
+    await h2.mock.ctx.settings.setHost(HOST.id, "outputName", "HDMI-A-1");
+    await openRelay(h2, { headless: true });
+    expect(h2.exec.mock.calls[0]![0]).toBe(
+      "exec 'gliff-server' '--stdio' '--headless'",
+    );
+  });
+
   it("runs with gliff-server's defaults when reading host settings fails", async () => {
     const h = await start();
     vi.spyOn(h.mock.ctx.settings, "getHost").mockRejectedValue(

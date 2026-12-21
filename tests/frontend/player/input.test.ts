@@ -188,6 +188,30 @@ describe("keyboard", () => {
     expect(captures).toEqual([true, false]);
   });
 
+  it("releases held keys when the window loses focus", () => {
+    el.focus();
+    key("keydown", "KeyA");
+    window.dispatchEvent(new Event("blur"));
+    expect(calls.filter((c) => c[0] === "key").at(-1)).toEqual([
+      "key",
+      30,
+      false,
+    ]);
+  });
+
+  it("leaves keys that compose text (IME) to the browser", () => {
+    el.focus();
+    const e = key("keydown", "KeyA", { isComposing: true });
+    expect(e.defaultPrevented).toBe(false);
+    expect(calls.filter((c) => c[0] === "key")).toEqual([]);
+  });
+
+  it("forwards the older Firefox names of the Meta keys", () => {
+    el.focus();
+    key("keydown", "OSLeft");
+    expect(calls.filter((c) => c[0] === "key")).toEqual([["key", 125, true]]);
+  });
+
   it("stops listening after detach()", () => {
     input.detach();
     el.focus();
@@ -206,6 +230,17 @@ describe("pointer", () => {
     geometry = null;
     pointer("pointermove", { clientX: 200, clientY: 100 });
     expect(calls).toEqual([]);
+  });
+
+  it("focuses the canvas without scrolling the page", () => {
+    const calls: unknown[] = [];
+    const focus = el.focus.bind(el);
+    el.focus = (options?: FocusOptions) => {
+      calls.push(options);
+      focus(options);
+    };
+    pointer("pointerdown", { clientX: 100, clientY: 50, button: 0 });
+    expect(calls).toEqual([{ preventScroll: true }]);
   });
 
   it("focuses the canvas and sends motion before the button", () => {

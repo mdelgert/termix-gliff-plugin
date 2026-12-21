@@ -658,6 +658,13 @@ export interface ClientSessionOptions {
   keymap?: string;
   /** Default `[]`. Do not advertise FEATURE_CLIENT_REPEAT until key repeat is done. */
   features?: string[];
+  /**
+   * Chroma modes to advertise, best first (1.2.0). Default
+   * `[ChromaMode.Single420]`. A client that can recombine 4:4:4 sends
+   * `[Dual420, Single420]`, like upstream's, so the server may still drop
+   * the aux stream under load. A StreamConfig outside this list is refused.
+   */
+  chroma?: ChromaMode[];
 }
 
 type ServerOf<T extends ServerMsg["type"]> = Extract<ServerMsg, { type: T }>;

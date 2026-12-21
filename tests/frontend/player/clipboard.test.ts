@@ -3,21 +3,30 @@ import {
   CLIPBOARD_CHUNK,
   CLIPBOARD_WINDOW,
   ClipboardBridge,
+  MAX_LOCAL_IMAGE,
+  MAX_REMOTE_IMAGE,
   MAX_REMOTE_TEXT,
   TEXT_MIME,
+  type ClipboardImage,
 } from "../../../src/frontend/player/clipboard";
 import type { ServerMsg } from "../../../src/shared/gliff/types";
 
 let offers: boolean[];
 let texts: string[];
+let imageOffers: boolean[];
+let images: ClipboardImage[];
 let bridge: ClipboardBridge;
 
 beforeEach(() => {
   offers = [];
   texts = [];
+  imageOffers = [];
+  images = [];
   bridge = new ClipboardBridge({
     onRemoteOffer: (a) => offers.push(a),
     onRemoteText: (t) => texts.push(t),
+    onRemoteImageOffer: (a) => imageOffers.push(a),
+    onRemoteImage: (i) => images.push(i),
   });
 });
 
@@ -254,5 +263,155 @@ describe("clipboard bridge", () => {
       none,
     );
     expect(bridge.offerText("x")[0].msg).toMatchObject({ seenServer: 12 });
+  });
+
+  it("offers a picture with text and serves each by type", () => {
+    bridge.enabled = true;
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const [offer] = bridge.offer({
+      text: "caption",
+      image: { mime: "image/png", bytes: png },
+    });
+    expect(offer.msg).toMatchObject({
+      type: "ClipboardOffer",
+      serial: 1,
+      mimeTypes: [TEXT_MIME, "image/png"],
+    });
+    const request = (id: number, mime: string) =>
+      bridge.handle(
+        {
+          type: "ClipboardRequest",
+          id,
+          serial: 1,
+          item: { kind: "mime", mime },
+        },
+        none,
+      );
+    const image = request(1, "image/png");
+    expect(image[0].msg).toMatchObject({ type: "ClipboardData", done: true });
+    expect([...image[0].payload!]).toEqual([...png]);
+    expect(new TextDecoder().decode(request(2, TEXT_MIME)[0].payload)).toBe(
+      "caption",
+    );
+    expect(request(3, "image/jpeg")[0].msg.type).toBe("ClipboardAbort");
+  });
+
+  it("offers a picture alone, and never an odd, empty or huge one", () => {
+    bridge.enabled = true;
+    const [alone] = bridge.offer({
+      image: { mime: "image/jpeg", bytes: new Uint8Array([1]) },
+    });
+    expect(alone.msg).toMatchObject({ mimeTypes: ["image/jpeg"] });
+    for (const image of [
+      { mime: "image/svg+xml", bytes: new Uint8Array([1]) },
+      { mime: "image/png", bytes: new Uint8Array() },
+      {
+        mime: "image/png",
+        bytes: { length: MAX_LOCAL_IMAGE + 1 } as unknown as Uint8Array,
+      },
+    ]) {
+      expect(bridge.offer({ image })).toEqual([]);
+    }
+    bridge.enabled = false;
+    expect(
+      bridge.offer({
+        image: { mime: "image/png", bytes: new Uint8Array([1]) },
+      }),
+    ).toEqual([]);
+  });
+
+  it("requests and assembles the server's picture", () => {
+    bridge.enabled = true;
+    bridge.handle(
+      {
+        type: "ClipboardOffer",
+        serial: 4,
+        mimeTypes: ["image/bmp", "image/png"],
+        files: [],
+      },
+      none,
+    );
+    expect(offers).toEqual([false]);
+    expect(imageOffers).toEqual([true]);
+    expect(bridge.remoteImageAvailable).toBe(true);
+    expect(bridge.requestRemote("text")).toEqual([]);
+    const [req] = bridge.requestRemote("image");
+    expect(req.msg).toEqual({
+      type: "ClipboardRequest",
+      id: 1,
+      serial: 4,
+      item: { kind: "mime", mime: "image/png" },
+    });
+    const a = new Uint8Array([1, 2]);
+    const b = new Uint8Array([3]);
+    bridge.handle(
+      { type: "ClipboardData", id: 1, offset: 0, dataLen: 2, done: false },
+      a,
+    );
+    bridge.handle(
+      { type: "ClipboardData", id: 1, offset: 2, dataLen: 1, done: true },
+      b,
+    );
+    expect(images).toHaveLength(1);
+    expect(images[0].mime).toBe("image/png");
+    expect([...images[0].bytes]).toEqual([1, 2, 3]);
+    expect(texts).toEqual([]);
+  });
+
+  it("allows a bigger picture than text, within its own limit", () => {
+    bridge.enabled = true;
+    bridge.handle(
+      {
+        type: "ClipboardOffer",
+        serial: 1,
+        mimeTypes: ["image/png"],
+        files: [],
+      },
+      none,
+    );
+    expect(MAX_REMOTE_IMAGE).toBeGreaterThan(MAX_REMOTE_TEXT);
+    bridge.requestRemote("image");
+    const big = MAX_REMOTE_TEXT + 10;
+    expect(
+      bridge.handle(
+        { type: "ClipboardData", id: 1, offset: 0, dataLen: big, done: false },
+        { length: big, slice: () => new Uint8Array() } as unknown as Uint8Array,
+      )[0].msg.type,
+    ).toBe("ClipboardAck");
+    bridge.requestRemote("image");
+    const huge = MAX_REMOTE_IMAGE + 1;
+    expect(
+      bridge.handle(
+        { type: "ClipboardData", id: 2, offset: 0, dataLen: huge, done: false },
+        { length: huge } as unknown as Uint8Array,
+      )[0].msg.type,
+    ).toBe("ClipboardAbort");
+  });
+
+  it("forgets the remote picture on reset and while off", () => {
+    bridge.handle(
+      {
+        type: "ClipboardOffer",
+        serial: 1,
+        mimeTypes: ["image/png"],
+        files: [],
+      },
+      none,
+    );
+    expect(bridge.remoteImageAvailable).toBe(false);
+    bridge.enabled = true;
+    bridge.handle(
+      {
+        type: "ClipboardOffer",
+        serial: 2,
+        mimeTypes: ["image/png"],
+        files: [],
+      },
+      none,
+    );
+    expect(bridge.remoteImageAvailable).toBe(true);
+    bridge.reset();
+    expect(bridge.remoteImageAvailable).toBe(false);
+    expect(imageOffers.at(-1)).toBe(false);
   });
 });

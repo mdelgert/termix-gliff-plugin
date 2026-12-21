@@ -1,5 +1,6 @@
 /**
- * Text-only clipboard bridge (gliff clipboard rules, clipboard.rs). Nothing
+ * Clipboard bridge for text and pictures (gliff clipboard rules,
+ * clipboard.rs). Nothing
  * is pushed: a local copy is *offered* only when the user clicks, and the
  * server's offer is only *requested* when the user clicks. Off until
  * `enabled` is set; while off every request from the server is aborted so a
@@ -28,6 +29,27 @@ export const TEXT_MIMES: readonly string[] = [
   "TEXT",
 ];
 
+/** Largest picture taken from the remote. */
+export const MAX_REMOTE_IMAGE = 16 * 1024 * 1024;
+/** Largest picture offered to the remote. */
+export const MAX_LOCAL_IMAGE = 16 * 1024 * 1024;
+/** Picture flavours, best first. PNG is what browsers read and write. */
+export const IMAGE_MIMES: readonly string[] = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+];
+
+export type ClipboardKind = "text" | "image";
+
+/** A picture from a clipboard: its MIME type and bytes. */
+export interface ClipboardImage {
+  mime: string;
+  bytes: Uint8Array;
+}
+
 export interface OutFrame {
   msg: ClientMsg;
   payload?: Uint8Array;
@@ -38,6 +60,10 @@ export interface ClipboardEvents {
   onRemoteOffer(available: boolean): void;
   /** A requested remote text arrived whole. */
   onRemoteText(text: string): void;
+  /** The server offered (or stopped offering) a picture. */
+  onRemoteImageOffer?(available: boolean): void;
+  /** A requested remote picture arrived whole. */
+  onRemoteImage?(image: ClipboardImage): void;
 }
 
 interface Outgoing {
@@ -48,6 +74,8 @@ interface Outgoing {
 }
 
 interface Incoming {
+  kind: ClipboardKind;
+  mime: string;
   chunks: Uint8Array[];
   received: number;
 }
@@ -56,8 +84,10 @@ export class ClipboardBridge {
   enabled = false;
   private serial = 0;
   private localText: string | null = null;
+  private localImage: ClipboardImage | null = null;
   private seenServer = 0;
   private remote: { serial: number; mime: string } | null = null;
+  private remoteImage: { serial: number; mime: string } | null = null;
   private nextId = 1;
   private readonly outgoing = new Map<number, Outgoing>();
   private readonly incoming = new Map<number, Incoming>();
@@ -69,17 +99,40 @@ export class ClipboardBridge {
     return this.remote !== null;
   }
 
+  /** Whether the server currently offers a picture. */
+  get remoteImageAvailable(): boolean {
+    return this.remoteImage !== null;
+  }
+
   /** The user chose to share their clipboard text: offer it. */
   offerText(text: string): OutFrame[] {
+    return this.offer({ text });
+  }
+
+  /** The user chose to share a picture (and maybe text): offer them. */
+  offer(local: { text?: string; image?: ClipboardImage }): OutFrame[] {
     if (!this.enabled) return [];
+    const image =
+      local.image &&
+      IMAGE_MIMES.includes(local.image.mime) &&
+      local.image.bytes.length > 0 &&
+      local.image.bytes.length <= MAX_LOCAL_IMAGE
+        ? local.image
+        : null;
+    const text = local.text ?? null;
+    if (text === null && image === null) return [];
     this.serial += 1;
     this.localText = text;
+    this.localImage = image;
     return [
       {
         msg: {
           type: "ClipboardOffer",
           serial: this.serial,
-          mimeTypes: [TEXT_MIME],
+          mimeTypes: [
+            ...(text !== null ? [TEXT_MIME] : []),
+            ...(image ? [image.mime] : []),
+          ],
           files: [],
           seenServer: this.seenServer,
         },
@@ -87,18 +140,19 @@ export class ClipboardBridge {
     ];
   }
 
-  /** The user asked for the server's text: request it. */
-  requestRemote(): OutFrame[] {
-    if (!this.enabled || !this.remote) return [];
+  /** The user asked for the server's text (or picture): request it. */
+  requestRemote(kind: ClipboardKind = "text"): OutFrame[] {
+    const offer = kind === "text" ? this.remote : this.remoteImage;
+    if (!this.enabled || !offer) return [];
     const id = this.nextId++;
-    this.incoming.set(id, { chunks: [], received: 0 });
+    this.incoming.set(id, { kind, mime: offer.mime, chunks: [], received: 0 });
     return [
       {
         msg: {
           type: "ClipboardRequest",
           id,
-          serial: this.remote.serial,
-          item: { kind: "mime", mime: this.remote.mime },
+          serial: offer.serial,
+          item: { kind: "mime", mime: offer.mime },
         },
       },
     ];
@@ -128,18 +182,27 @@ export class ClipboardBridge {
   reset(): void {
     this.serial = 0;
     this.localText = null;
+    this.localImage = null;
     this.seenServer = 0;
     this.remote = null;
+    this.remoteImage = null;
     this.outgoing.clear();
     this.incoming.clear();
     this.events.onRemoteOffer(false);
+    this.events.onRemoteImageOffer?.(false);
   }
 
   private onOffer(msg: Extract<ServerMsg, { type: "ClipboardOffer" }>) {
     this.seenServer = msg.serial;
     const mime = TEXT_MIMES.find((m) => msg.mimeTypes.includes(m));
     this.remote = mime && this.enabled ? { serial: msg.serial, mime } : null;
+    const imageMime = IMAGE_MIMES.find((m) => msg.mimeTypes.includes(m));
+    this.remoteImage =
+      imageMime && this.enabled
+        ? { serial: msg.serial, mime: imageMime }
+        : null;
     this.events.onRemoteOffer(this.remote !== null);
+    this.events.onRemoteImageOffer?.(this.remoteImage !== null);
     return [];
   }
 
@@ -147,15 +210,20 @@ export class ClipboardBridge {
     const abort: OutFrame = { msg: { type: "ClipboardAbort", id: msg.id } };
     if (
       !this.enabled ||
-      this.localText === null ||
       msg.serial !== this.serial ||
-      msg.item.kind !== "mime" ||
-      !TEXT_MIMES.includes(msg.item.mime)
+      msg.item.kind !== "mime"
     ) {
       return [abort];
     }
+    let bytes: Uint8Array | null = null;
+    if (TEXT_MIMES.includes(msg.item.mime) && this.localText !== null) {
+      bytes = new TextEncoder().encode(this.localText);
+    } else if (this.localImage && msg.item.mime === this.localImage.mime) {
+      bytes = this.localImage.bytes;
+    }
+    if (bytes === null) return [abort];
     this.outgoing.set(msg.id, {
-      bytes: new TextEncoder().encode(this.localText),
+      bytes,
       sent: 0,
       acked: 0,
       done: false,
@@ -212,7 +280,8 @@ export class ClipboardBridge {
     if (
       msg.offset !== transfer.received ||
       payload.length !== msg.dataLen ||
-      transfer.received + payload.length > MAX_REMOTE_TEXT
+      transfer.received + payload.length >
+        (transfer.kind === "text" ? MAX_REMOTE_TEXT : MAX_REMOTE_IMAGE)
     ) {
       this.incoming.delete(msg.id);
       return abort;
@@ -236,7 +305,11 @@ export class ClipboardBridge {
         all.set(chunk, at);
         at += chunk.length;
       }
-      this.events.onRemoteText(new TextDecoder().decode(all));
+      if (transfer.kind === "text") {
+        this.events.onRemoteText(new TextDecoder().decode(all));
+      } else {
+        this.events.onRemoteImage?.({ mime: transfer.mime, bytes: all });
+      }
     }
     return out;
   }

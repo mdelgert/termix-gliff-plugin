@@ -26,7 +26,12 @@ import {
   errorRetryable,
   reconnectDelay,
 } from "./backoff.js";
-import { ClipboardBridge, type OutFrame } from "./clipboard.js";
+import {
+  ClipboardBridge,
+  type ClipboardImage,
+  type ClipboardKind,
+  type OutFrame,
+} from "./clipboard.js";
 import { NO_WEBCODECS } from "./errors.js";
 import { decodeCursorShape, type CursorImage } from "./cursor.js";
 import {
@@ -35,6 +40,7 @@ import {
   type WebCodecsApi,
 } from "./decoder.js";
 import { needsResize, type StreamGeometry } from "./geometry.js";
+import { DualPairer } from "./dual420.js";
 import type { InputSink } from "./input.js";
 import { StatsMeter, type StatsSnapshot } from "./stats.js";
 
@@ -55,6 +61,13 @@ export interface SessionConfig {
   /** Largest stream the client takes, in physical pixels. */
   maxWidth: number;
   maxHeight: number;
+  /**
+   * Advertise Dual420 (4:4:4) as well as Single420: only when the page can
+   * recombine it (dual-renderer.ts `dualRenderingSupported`).
+   */
+  dual420?: boolean;
+  /** XKB keymap text for Hello ("" keeps the remote's keymap). */
+  keymap?: string;
 }
 
 export interface SessionEvents {
@@ -72,6 +85,10 @@ export interface SessionEvents {
   }): void;
   remoteClipboardOffer(available: boolean): void;
   remoteClipboardText(text: string): void;
+  /** The remote offers (or stopped offering) a picture. */
+  remoteClipboardImageOffer?(available: boolean): void;
+  /** A requested remote picture arrived. */
+  remoteClipboardImage?(image: ClipboardImage): void;
   /** Reconnect scheduled (attempt, delay) or finished (null). */
   reconnecting(info: { attempt: number; delayMs: number } | null): void;
 }
@@ -96,6 +113,11 @@ export class GliffSession implements InputSink {
   private socket: SocketLike | null = null;
   private client: ClientSessionLike | null = null;
   private pipeline: H264Pipeline | null = null;
+  /** The aux stream's decoder while the stream is Dual420. */
+  private auxPipeline: H264Pipeline | null = null;
+  private pairer: DualPairer | null = null;
+  /** Cleared for good once Dual420 failed here: later runs ask for 4:2:0. */
+  private dualAllowed: boolean;
   private features: string[] = [];
   private geometry: StreamGeometry | null = null;
   private chroma: ChromaMode | undefined;
@@ -122,9 +144,13 @@ export class GliffSession implements InputSink {
     private readonly events: SessionEvents,
   ) {
     this.meter = new StatsMeter(this.now());
+    this.dualAllowed = config.dual420 === true;
     this.clipboard = new ClipboardBridge({
       onRemoteOffer: (available) => events.remoteClipboardOffer(available),
       onRemoteText: (text) => events.remoteClipboardText(text),
+      onRemoteImageOffer: (available) =>
+        events.remoteClipboardImageOffer?.(available),
+      onRemoteImage: (image) => events.remoteClipboardImage?.(image),
     });
   }
 
@@ -138,6 +164,29 @@ export class GliffSession implements InputSink {
 
   get wantsLocks(): boolean {
     return this.features.includes(FEATURE_LOCK_STATE);
+  }
+
+  /** Whether this session still asks for Dual420. */
+  get dual420Allowed(): boolean {
+    return this.dualAllowed;
+  }
+
+  /**
+   * Dual420 could not be shown here (the renderer failed): ask for 4:2:0
+   * from now on and reconnect at once. Nothing else about the session
+   * changes.
+   */
+  fallBackToSingle420(): void {
+    if (!this.dualAllowed) return;
+    this.dualAllowed = false;
+    if (this.userStopped || !this.socket) return;
+    const socket = this.socket;
+    if (this.relaying) {
+      this.sendFrame({ type: "Bye" });
+      this.sendControl({ type: "close" });
+    }
+    this.teardown(socket, 1000);
+    void this.start();
   }
 
   /** True while binary frames can be sent. */
@@ -221,6 +270,7 @@ export class GliffSession implements InputSink {
     this.client = null;
     this.pipeline?.close();
     this.pipeline = null;
+    this.closeAux();
     this.features = [];
     this.geometry = null;
     this.chroma = undefined;
@@ -239,6 +289,7 @@ export class GliffSession implements InputSink {
     this.stopTimer();
     this.pipeline?.close();
     this.pipeline = null;
+    this.closeAux();
     this.relaying = false;
     this.client = null;
     if (socket) {
@@ -299,8 +350,11 @@ export class GliffSession implements InputSink {
     this.client = this.deps.protocol.createClientSession({
       maxWidth: this.config.maxWidth,
       maxHeight: this.config.maxHeight,
-      keymap: "",
+      keymap: this.config.keymap ?? "",
       features: [],
+      chroma: this.dualAllowed
+        ? [ChromaMode.Dual420, ChromaMode.Single420]
+        : [ChromaMode.Single420],
     });
     this.setState({ phase: "handshaking" });
     this.sendBinary(this.client.hello());
@@ -391,7 +445,7 @@ export class GliffSession implements InputSink {
           this.onStreamConfig(event.config);
           break;
         case "video":
-          this.onVideo(event.frame, event.data);
+          this.onVideo(event.frame, event.data, event.aux);
           break;
         case "cursorShape": {
           const image = decodeCursorShape(event.shape, event.argb);
@@ -447,7 +501,11 @@ export class GliffSession implements InputSink {
   }
 
   private onStreamConfig(config: Extract<ServerMsg, { type: "StreamConfig" }>) {
-    if (config.codec !== Codec.H264 || config.chroma !== ChromaMode.Single420) {
+    const dual = config.chroma === ChromaMode.Dual420 && this.dualAllowed;
+    if (
+      config.codec !== Codec.H264 ||
+      (config.chroma !== ChromaMode.Single420 && !dual)
+    ) {
       this.decoderFailure(`codec ${config.codec} chroma ${config.chroma}`);
       return;
     }
@@ -466,7 +524,10 @@ export class GliffSession implements InputSink {
       this.pipeline = new H264Pipeline(
         webcodecs,
         {
-          onPicture: (picture) => this.onPicture(picture),
+          onPicture: (picture) =>
+            this.pairer
+              ? this.pairer.addMain(picture)
+              : this.onPicture(picture),
           onAck: (frameId) =>
             this.sendFrame({
               type: "FrameAck",
@@ -481,6 +542,8 @@ export class GliffSession implements InputSink {
     } else {
       this.pipeline.reset();
     }
+    this.closeAux();
+    if (dual) this.openAux(webcodecs);
     this.events.streamConfig(this.geometry);
     this.maybeResize();
     this.startTimer();
@@ -489,6 +552,7 @@ export class GliffSession implements InputSink {
   private onVideo(
     frame: Extract<ServerMsg, { type: "VideoFrame" }>,
     data: Uint8Array,
+    aux: Uint8Array = new Uint8Array(0),
   ): void {
     this.meter.frame(data.length);
     if (!this.pipeline) {
@@ -500,11 +564,49 @@ export class GliffSession implements InputSink {
       });
       return;
     }
+    if (this.auxPipeline && this.pairer) {
+      if (aux.length > 0) {
+        this.auxPipeline.decode({
+          frameId: frame.frameId,
+          keyframe: frame.keyframe,
+          data: aux,
+        });
+      } else {
+        this.pairer.auxMissing(frame.frameId);
+      }
+    }
     this.pipeline.decode({
       frameId: frame.frameId,
       keyframe: frame.keyframe,
       data,
     });
+  }
+
+  /** Dual420: a second decoder for the aux stream and a pairer. */
+  private openAux(webcodecs: WebCodecsApi): void {
+    const pairer = new DualPairer((picture) => this.onPicture(picture));
+    this.pairer = pairer;
+    this.auxPipeline = new H264Pipeline(
+      webcodecs,
+      {
+        onPicture: (picture) => pairer.addAux(picture),
+        // The main stream acks each frame; an aux "ack" only says the aux
+        // half is settled. One that settles with no picture (dropped) lets
+        // the main picture show alone. Output acks come right before the
+        // picture, so wait a microtask before calling it missing.
+        onAck: (frameId) => queueMicrotask(() => pairer.auxSettled(frameId)),
+        onNeedKeyframe: () => this.sendFrame({ type: "RequestKeyframe" }),
+        onFatal: () => this.fallBackToSingle420(),
+      },
+      () => this.now(),
+    );
+  }
+
+  private closeAux(): void {
+    this.auxPipeline?.close();
+    this.auxPipeline = null;
+    this.pairer?.close();
+    this.pairer = null;
   }
 
   private onPicture(picture: DecodedPicture): void {
@@ -692,8 +794,13 @@ export class GliffSession implements InputSink {
     if (this.connected) this.sendOut(this.clipboard.offerText(text));
   }
 
-  requestClipboard(): void {
-    if (this.connected) this.sendOut(this.clipboard.requestRemote());
+  /** Offers what the user chose to share: text, a picture, or both. */
+  offerClipboardItems(local: { text?: string; image?: ClipboardImage }): void {
+    if (this.connected) this.sendOut(this.clipboard.offer(local));
+  }
+
+  requestClipboard(kind: ClipboardKind = "text"): void {
+    if (this.connected) this.sendOut(this.clipboard.requestRemote(kind));
   }
 }
 

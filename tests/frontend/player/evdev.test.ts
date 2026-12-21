@@ -41,8 +41,13 @@ describe("evdev keys", () => {
     for (let f = 1; f <= 24; f++) {
       expect(evdevKey(`F${f}`)).toBeGreaterThan(0);
     }
-    const values = MAPPED_KEY_CODES.map((c) => evdevKey(c));
+    // OSLeft/OSRight are older Firefox names for the Meta keys.
+    const values = MAPPED_KEY_CODES.filter((c) => !c.startsWith("OS")).map(
+      (c) => evdevKey(c),
+    );
     expect(new Set(values).size).toBe(values.length);
+    expect(evdevKey("OSLeft")).toBe(evdevKey("MetaLeft"));
+    expect(evdevKey("OSRight")).toBe(evdevKey("MetaRight"));
   });
 
   it("returns undefined for unknown codes, even inherited property names", () => {

@@ -78,7 +78,7 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (1.1.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+- What it does (1.2.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
   menu (host-bound) or the rail (host picker). Per host: `contributes.settings.host` (enableKey
   `enableGliff`, fields `video` auto/gpu/cpu and `lowBandwidth`; keys and parsing in
   `src/shared/gliff/host-settings.ts`). Hosts with it on get the `gliff-connect` host action (kind `connect`,
@@ -86,7 +86,17 @@ aren't obvious from the code, and anything that has bitten you before.
   `data.autoConnect.at`, which the tab honours once and only while under 60 s old (tab data survives reloads;
   `src/frontend/auto-connect.ts`). Other SSH hosts keep the 1.0 `gliff` open action (no row button). The
   backend reads the host's `video`/`lowBandwidth` with `ctx.settings.getHost` and merges them under the
-  browser's options (`src/backend/host-settings.ts`); no capability needed. **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
+  browser's options (`src/backend/host-settings.ts`); no capability needed. 1.2.0 adds host fields `screen`
+  (focused/headless/output), `outputName` and `keyboardLayout`; the backend turns screen into `--headless` /
+  `--output` (`screenOptions`), and `mergeSessionOptions` drops the host's screen when the browser picks one
+  (`output: "auto"` = focused) so the two never conflict. The tab's Options panel picks per-session screen and
+  keyboard (`src/frontend/launch.ts` `planLaunch`); the keymap is XKB text sent in Hello, never on the command
+  line. Dual420 is advertised only when `dualRenderingSupported()` (WebGL2 + `VideoFrame.copyTo`); `DualPairer`
+  (`player/dual420.ts`) pairs main/aux pictures by frame id and `player/dual-renderer.ts` recombines them in a
+  shader; any render failure calls `GliffSession.fallBackToSingle420()` (reconnect once with Single420).
+  Clipboard pictures: local→remote via `navigator.clipboard.read()` (`src/frontend/clipboard-local.ts`),
+  remote→local only as a download (frames can't write pictures to the clipboard). Headless hides the local
+  pointer unless "Show local pointer" (localStorage `gliff.showLocalPointer`). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
   (fixed command `command -v gliff-server && gliff-server --version`, `src/backend/server-check.ts`).
   **Connect** opens `WS /plugin-ws/gliff/session` (`src/backend/session.ts`), which runs
   `exec 'gliff-server' '--stdio' <allow-listed flags>` with no PTY and relays whole gliff frames; the

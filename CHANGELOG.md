@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.2.0
+
+Screen modes, a tidier player and more of upstream gliff: a private headless screen or a chosen monitor per
+host or per session, sharper 4:4:4 colour where the browser can show it, pictures on the clipboard, and
+keyboard layouts other than US. No new capabilities.
+
+### Added
+
+- **Screen** in a host's gliff section in Edit Host: **Auto (focused monitor)** (the default, as before),
+  **Private headless screen** (`--headless`, a screen of its own sized to the tab and resized with it) or
+  **Specific monitor** (`--output <name>`, with a **Monitor name** field). Stored values are checked again by
+  the backend before use; a bad monitor name is dropped
+- **Keyboard layout** in the host's gliff section: an XKB layout such as `de`, `fr`, `gb` or `ch(fr)`. The
+  tab sends the matching XKB keymap in its Hello, as upstream's client does, so keys type on the remote what
+  they say on your keyboard. Empty keeps the remote's own layout
+- An **Options** panel in the gliff tab (collapsed by default) to pick the screen and keyboard layout for one
+  session (Host default follows Edit Host), plus the stats and clipboard switches
+- **Show local pointer** (Options, headless screens only): on a headless screen the picture already shows the
+  remote pointer, so the local one is hidden unless this is on, as upstream's `--show-local-pointer`
+- **4:4:4 colour (Dual420)**: when the browser has WebGL2 and `VideoFrame.copyTo`, the tab asks for Dual420
+  and recombines the main and aux streams on the GPU (BT.709), so coloured text stays sharp. Without them,
+  with **Low bandwidth**, or if drawing fails, it uses 4:2:0 (a failure reconnects once asking for 4:2:0)
+- **Pictures on the clipboard**: **Send my clipboard** also offers a PNG, JPEG, WebP, GIF or BMP picture on
+  your clipboard (up to 16 MB), and **Get remote picture** fetches the remote's picture as a preview with a
+  download link (plugin frames can't put pictures on the local clipboard). Still off until you turn it on
+
+### Changed
+
+- The picture fills the tab without scrollbars: it is fitted to whole device pixels (no blurry or cut edges on
+  HiDPI screens), and size changes are debounced before the remote is asked to resize
+- The clipboard switch is now **Share clipboard**, and the stats and clipboard controls moved into Options
+- An empty remote cursor shape shows the default pointer instead of none (upstream does the same), except on a
+  headless screen
+
+### Fixed
+
+- Keys no longer stay held on the remote when the browser window loses focus
+- Typing with an input method (IME composition) no longer sends stray keys
+- Clicking the picture no longer scrolls the page to it
+- Firefox's older `OSLeft`/`OSRight` names for the Super keys are sent as Super
+
 ## 1.1.0
 
 gliff can now be set up per host. Turn it on in a host's Edit Host and the host gets a gliff button that

@@ -8,7 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   renderWithApp,
   type RenderedPluginApp,
@@ -95,6 +95,30 @@ async function renderHostTab(tab?: Record<string, unknown>) {
     host: HOST,
     ...(tab ? { tab } : {}),
   });
+}
+
+/** Opens the collapsed Options panel. */
+async function openOptions() {
+  const toggle = await screen.findByRole("button", {
+    name: locales.session.options.toggle,
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByTestId("gliff-options")).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  return screen.findByTestId("gliff-options");
+}
+
+/**
+ * Picks `option` in the Options panel's select number `index` (0 screen,
+ * 1 keyboard). The kit's SelectField does not tie its label to the trigger.
+ */
+async function pick(index: number, option: string) {
+  const panel = await screen.findByTestId("gliff-options");
+  const field = within(panel).getAllByRole("combobox")[index]!;
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+  await waitFor(() => expect(field.textContent).toContain(option));
 }
 
 let decoderOutputs: Array<(p: unknown) => void>;
@@ -265,6 +289,7 @@ describe("session tab", () => {
 
   it("keeps the clipboard off until the switch is flipped, then offers buttons", async () => {
     await renderHostTab();
+    await openOptions();
     expect(
       screen.queryByRole("button", { name: locales.session.clipboard.send }),
     ).toBeNull();
@@ -284,10 +309,18 @@ describe("session tab", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: locales.session.clipboard.getImage,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 
   it("does not show the stats overlay while not streaming", async () => {
     await renderHostTab();
+    await openOptions();
     fireEvent.click(
       await screen.findByRole("switch", { name: locales.session.stats.toggle }),
     );
@@ -357,6 +390,7 @@ describe("session tab", () => {
       };
     });
     await renderHostTab();
+    await openOptions();
     fireEvent.click(
       await screen.findByRole("switch", { name: locales.session.stats.toggle }),
     );
@@ -405,5 +439,75 @@ describe("session tab", () => {
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(locales.status.ended),
     );
+  });
+
+  it("sends no screen options when the host default is kept", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    fireEvent.click(
+      await screen.findByRole("button", { name: locales.tab.connect }),
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    expect(sockets[0].controls).toEqual([{ type: "open", v: 1, hostId: 7 }]);
+  });
+
+  it("opens a private headless screen when picked for this session", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    await openOptions();
+    expect(
+      screen.queryByRole("switch", { name: locales.session.pointer.toggle }),
+    ).toBeNull();
+    await pick(0, locales.settings.host.screen.headless);
+    // The local pointer switch shows only for a headless screen.
+    expect(
+      await screen.findByRole("switch", {
+        name: locales.session.pointer.toggle,
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: locales.tab.connect }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    expect(sockets[0].controls).toEqual([
+      { type: "open", v: 1, hostId: 7, options: { headless: true } },
+    ]);
+  });
+
+  it("shows one monitor by name, refusing a bad name before connecting", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    await openOptions();
+    await pick(0, locales.settings.host.screen.output);
+    const name = await screen.findByPlaceholderText(
+      locales.settings.host.outputName.placeholder,
+    );
+    fireEvent.change(name, { target: { value: "DP 1;" } });
+    fireEvent.click(screen.getByRole("button", { name: locales.tab.connect }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      locales.tab.badOutput,
+    );
+    expect(sockets).toHaveLength(0);
+
+    fireEvent.change(name, { target: { value: "HDMI-A-1" } });
+    fireEvent.click(screen.getByRole("button", { name: locales.tab.connect }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    expect(sockets[0].controls).toEqual([
+      { type: "open", v: 1, hostId: 7, options: { output: "HDMI-A-1" } },
+    ]);
+  });
+
+  it("sends the focused screen explicitly when picked over the host's", async () => {
+    stubWebCodecs();
+    await renderHostTab();
+    await openOptions();
+    await pick(0, locales.settings.host.screen.focused);
+    fireEvent.click(screen.getByRole("button", { name: locales.tab.connect }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    expect(sockets[0].controls[0]).toMatchObject({
+      options: { output: "auto" },
+    });
   });
 });

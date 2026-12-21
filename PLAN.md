@@ -112,8 +112,12 @@ chroma [Single420], features []}}`; handle `HelloAck`, answer `Ping` with `Pong`
 - [ ] Manual tests not yet done: `--video cpu`, a host behind a jump host, a host whose key is not trusted
       yet (expect core's `HOST_KEY_UNVERIFIED` message), Termix behind a reverse proxy
 - [ ] Golden fixtures captured from the real Rust encoder or a `gliff-probe` capture (today's are hand-derived)
-- [ ] Non-US keyboard layouts: keys go by position with the server's default keymap; consider sending XKB
-      keymap text or layout names
-- [ ] Dual420 (4:4:4) WebGL recombine
+- [x] Non-US keyboard layouts: 1.2.0 sends an XKB keymap for a chosen layout in Hello (live test still due)
+- [x] Dual420 (4:4:4) WebGL recombine (1.2.0; falls back to Single420; live test still due)
+- [x] Screen modes: per-host and per-session focused / headless / named monitor (1.2.0)
+- [x] Clipboard pictures both ways (1.2.0; remote pictures as a download). Clipboard files: not planned
+      (plugin frames have no file access)
+- [ ] Live tests of 1.2.0: `--headless` with resize, `--output <name>`, Dual420 on the GPU tier, a `de`
+      keymap, picture clipboard with a Wayland app
 - [ ] Check `FrameAck` timing (sent on decoder output; upstream acks on submit) against gliff's rate control
 - [ ] Turn on immutable releases in the repo settings, if not already on

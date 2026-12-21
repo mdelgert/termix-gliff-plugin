@@ -35,6 +35,10 @@ export const createClientSession: CreateClientSession = (
   // After a fatal protocol error or a server Error the session is over:
   // further frames are ignored.
   let closed = false;
+  const chroma =
+    options.chroma && options.chroma.length > 0
+      ? [...options.chroma]
+      : [ChromaMode.Single420];
 
   function hello(): Uint8Array {
     return encodeClientFrame({
@@ -45,7 +49,7 @@ export const createClientSession: CreateClientSession = (
         codecs: [Codec.H264],
         maxWidth: options.maxWidth,
         maxHeight: options.maxHeight,
-        chroma: [ChromaMode.Single420],
+        chroma,
         features: [...(options.features ?? [])],
       },
     });
@@ -104,7 +108,7 @@ export const createClientSession: CreateClientSession = (
         out.events.push({ type: "pong", pong: msg });
         return out;
       case "StreamConfig":
-        if (msg.codec !== Codec.H264 || msg.chroma !== ChromaMode.Single420) {
+        if (msg.codec !== Codec.H264 || !chroma.includes(msg.chroma)) {
           return protocolError(
             "server chose a stream this client did not offer (codec " +
               `${msg.codec}, chroma ${msg.chroma})`,

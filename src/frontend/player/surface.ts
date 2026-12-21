@@ -7,6 +7,7 @@
 
 import { CursorCache, type CursorImage } from "./cursor.js";
 import type { DecodedPicture } from "./decoder.js";
+import { isDualPicture, type DualPicture } from "./dual420.js";
 import {
   contentSize,
   fitBox,
@@ -30,6 +31,26 @@ export interface SurfaceOptions {
   resizeDelayMs?: number;
   raf?: (fn: () => void) => number;
   caf?: (handle: number) => void;
+  /** Draws Dual420 frames; made on the first one (dual-renderer.ts). */
+  createDualRenderer?: () => DualRendererLike;
+  /** Dual420 could not be drawn: the session should ask for 4:2:0. */
+  onDualFailure?: () => void;
+}
+
+/** What the surface needs of dual-renderer.ts `DualRenderer`. */
+export interface DualRendererLike {
+  render(picture: DualPicture): Promise<CanvasImageSource>;
+  dispose(): void;
+}
+
+/**
+ * How the local pointer behaves over the picture. On a private headless
+ * screen the video already carries the remote's pointer, so the local one
+ * is hidden (upstream gliff does the same) unless `showLocalPointer`.
+ */
+export interface PointerMode {
+  headless: boolean;
+  showLocalPointer: boolean;
 }
 
 export class Surface {
@@ -45,6 +66,13 @@ export class Surface {
   private overlayShape = -1;
   private box: Box = { x: 0, y: 0, width: 0, height: 0 };
   private cleanups: Array<() => void> = [];
+  private pointerMode: PointerMode = {
+    headless: false,
+    showLocalPointer: false,
+  };
+  private dual: DualRendererLike | null = null;
+  private dualFailed = false;
+  private drawing = false;
 
   constructor(
     private readonly el: SurfaceElements,
@@ -126,6 +154,12 @@ export class Surface {
     this.syncOverlay(pos);
   }
 
+  /** Headless screen or not, and whether the local pointer stays visible. */
+  setPointerMode(mode: PointerMode): void {
+    this.pointerMode = { ...mode };
+    this.applyCursor();
+  }
+
   /** Clears the picture and cursor (session ended). */
   reset(): void {
     this.pending?.close();
@@ -148,6 +182,8 @@ export class Surface {
     this.frameHandle = null;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.observer?.disconnect();
+    this.dual?.dispose();
+    this.dual = null;
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
   }
@@ -158,9 +194,14 @@ export class Surface {
 
   private draw(): void {
     this.frameHandle = null;
+    if (this.drawing) return; // the running draw picks up `pending`
     const picture = this.pending;
     this.pending = null;
     if (!picture) return;
+    if (isDualPicture(picture)) {
+      void this.drawDual(picture);
+      return;
+    }
     try {
       this.el.canvas.getContext("2d")?.drawImage(picture as never, 0, 0);
     } finally {
@@ -168,8 +209,56 @@ export class Surface {
     }
   }
 
+  /** Recombines a Dual420 frame off the 2D canvas, then draws it there. */
+  private async drawDual(picture: DualPicture): Promise<void> {
+    if (this.dualFailed) {
+      // Already falling back: show the main (4:2:0) half meanwhile.
+      this.drawPlain(picture.main);
+      picture.close();
+      return;
+    }
+    this.drawing = true;
+    try {
+      this.dual ??= this.makeDualRenderer();
+      const source = await this.dual.render(picture);
+      this.el.canvas.getContext("2d")?.drawImage(source as never, 0, 0);
+    } catch {
+      this.dualFailed = true;
+      this.drawPlain(picture.main);
+      this.o.onDualFailure?.();
+    } finally {
+      picture.close();
+      this.drawing = false;
+    }
+    if (this.pending && this.frameHandle === null) {
+      const raf = this.o.raf ?? ((fn) => requestAnimationFrame(fn));
+      this.frameHandle = raf(() => this.draw());
+    }
+  }
+
+  private drawPlain(picture: DecodedPicture): void {
+    try {
+      this.el.canvas.getContext("2d")?.drawImage(picture as never, 0, 0);
+    } catch {
+      // nothing to show
+    }
+  }
+
+  private makeDualRenderer(): DualRendererLike {
+    if (!this.o.createDualRenderer) throw new Error("no Dual420 renderer");
+    return this.o.createDualRenderer();
+  }
+
+  /**
+   * The area the picture may use: the container's inside (no border), so
+   * the picture never overflows it and causes scrollbars.
+   */
   private containerSize() {
-    const rect = this.el.container.getBoundingClientRect();
+    const c = this.el.container;
+    if (c.clientWidth > 0 || c.clientHeight > 0) {
+      return { width: c.clientWidth, height: c.clientHeight };
+    }
+    const rect = c.getBoundingClientRect();
     return { width: rect.width, height: rect.height };
   }
 
@@ -177,7 +266,11 @@ export class Surface {
     const g = this.geometry;
     const { canvas } = this.el;
     if (!g) return;
-    this.box = fitBox(contentSize(g), this.containerSize());
+    this.box = fitBox(
+      contentSize(g),
+      this.containerSize(),
+      globalThis.devicePixelRatio || 1,
+    );
     canvas.style.left = `${this.box.x}px`;
     canvas.style.top = `${this.box.y}px`;
     canvas.style.width = `${this.box.width}px`;
@@ -204,16 +297,27 @@ export class Surface {
 
   private applyCursor(): void {
     const style = this.el.canvas.style;
+    const hideLocal =
+      this.pointerMode.headless && !this.pointerMode.showLocalPointer;
     if (this.shapeId < 0) {
-      style.cursor = "";
+      // No remote shape yet. Mirroring: keep the local pointer. Headless:
+      // the picture already shows the remote's pointer.
+      style.cursor = hideLocal ? "none" : "";
       return;
     }
     if (!this.visible) {
       style.cursor = "none";
       return;
     }
-    style.cursor = this.cursors.cssCursor(this.shapeId, (image) =>
-      this.toDataUrl(image),
+    if (this.cursors.get(this.shapeId)?.empty) {
+      // A shape with nothing to show (Hyprland sends one when it has no
+      // cursor image to share): the default pointer, as upstream does,
+      // except on a headless screen, which would then show two.
+      style.cursor = hideLocal ? "none" : "default";
+      return;
+    }
+    style.cursor = this.cursors.cssCursor(this.shapeId, (img) =>
+      this.toDataUrl(img),
     );
   }
 

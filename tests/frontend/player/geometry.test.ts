@@ -40,6 +40,34 @@ describe("fitBox", () => {
     expect(box.x).toBe(375);
     expect(box.y).toBe(0);
   });
+  it("snaps to whole device pixels when given the pixel ratio", () => {
+    // 1920x1080 into 1000x800: 1000x562.5 CSS px.
+    expect(
+      fitBox({ width: 1920, height: 1080 }, { width: 1000, height: 800 }, 1),
+    ).toEqual({ x: 0, y: 118, width: 1000, height: 563 });
+    // At 2x, half CSS pixels are whole device pixels.
+    expect(
+      fitBox({ width: 1920, height: 1080 }, { width: 1000, height: 800 }, 2),
+    ).toEqual({ x: 0, y: 118.5, width: 1000, height: 562.5 });
+    // 1.25x: every edge lands on a device pixel and nothing overflows.
+    const box = fitBox(
+      { width: 1366, height: 768 },
+      { width: 997, height: 611 },
+      1.25,
+    );
+    for (const v of [box.x, box.y, box.width, box.height]) {
+      expect(Number.isInteger(Math.round(v * 1.25 * 1e6) / 1e6)).toBe(true);
+    }
+    expect(box.x + box.width).toBeLessThanOrEqual(997);
+    expect(box.y + box.height).toBeLessThanOrEqual(611);
+  });
+
+  it("never grows past a container it fills exactly", () => {
+    expect(
+      fitBox({ width: 1001, height: 1 }, { width: 1000.4, height: 1 }, 1),
+    ).toMatchObject({ x: 0, width: 1000 });
+  });
+
   it("gives an empty box for empty sizes", () => {
     expect(fitBox({ width: 0, height: 5 }, { width: 5, height: 5 }).width).toBe(
       0,

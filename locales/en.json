@@ -15,7 +15,8 @@
     "canvasEmpty": "No session",
     "about": "gliff streams a Hyprland desktop over SSH. The host needs Hyprland running for your user and gliff-server on the PATH of non-interactive SSH sessions.",
     "disconnect": "Disconnect",
-    "enabledHost": "{{name}} (gliff on)"
+    "enabledHost": "{{name}} (gliff on)",
+    "badOutput": "Enter a monitor name such as DP-1 (letters, digits, dot, dash or underscore) for Specific monitor."
   },
   "status": {
     "idle": "Not connected",
@@ -74,8 +75,8 @@
       "single420": "4:2:0"
     },
     "clipboard": {
-      "toggle": "Share text clipboard",
-      "hint": "Off by default. Nothing leaves your clipboard until you click Send, and the remote can only read what you offer.",
+      "toggle": "Share clipboard",
+      "hint": "Off by default. Text and pictures: nothing leaves your clipboard until you click Send, and the remote can only read what you offer.",
       "send": "Send my clipboard",
       "get": "Get remote clipboard",
       "copy": "Copy received text",
@@ -83,7 +84,12 @@
       "received": "Remote text copied to your clipboard.",
       "ready": "Remote text received. Click Copy to put it on your clipboard.",
       "empty": "Your clipboard has no text.",
-      "denied": "The browser did not let this page read your clipboard."
+      "denied": "The browser did not let this page read your clipboard.",
+      "getImage": "Get remote picture",
+      "imageReceived": "Received the remote picture. Download it below; browsers don't let plugins put pictures on your clipboard.",
+      "sentImage": "Offered your clipboard picture to the remote.",
+      "download": "Download picture",
+      "tooLarge": "The picture on your clipboard is larger than 16 MB."
     },
     "errors": {
       "bad_request": "The relay refused the request: {{message}}",
@@ -107,6 +113,23 @@
       "setup": "gliff-server could not start a stream. The host needs Hyprland running for your user. {{message}}",
       "endedByHost": "The user on the remote host ended the session.",
       "gliff": "gliff-server reported an error: {{message}}"
+    },
+    "options": {
+      "toggle": "Options",
+      "hint": "Screen and keyboard apply when you connect. Host default follows this host's gliff section in Edit Host."
+    },
+    "screen": {
+      "label": "Screen",
+      "host": "Host default ({{value}})"
+    },
+    "keyboard": {
+      "label": "Keyboard layout",
+      "host": "Host default ({{value}})",
+      "remote": "Remote's own layout"
+    },
+    "pointer": {
+      "toggle": "Show local pointer",
+      "hint": "On a private headless screen the picture already shows the remote pointer, so your own is hidden. Turn this on to see both: yours moves with no delay, the remote's trails it."
     }
   },
   "settings": {
@@ -125,6 +148,23 @@
       "lowBandwidth": {
         "label": "Low bandwidth",
         "description": "Ask gliff-server for a lighter stream, for slow links."
+      },
+      "screen": {
+        "label": "Screen",
+        "description": "Which remote screen sessions show. Focused follows the focused monitor (gliff-server's default). Private headless screen makes a screen of its own, sized to the gliff tab and resized with it. Specific monitor shows the monitor named below.",
+        "focused": "Auto (focused monitor)",
+        "headless": "Private headless screen",
+        "output": "Specific monitor"
+      },
+      "outputName": {
+        "label": "Monitor name",
+        "description": "Used when Screen is Specific monitor: a Hyprland output name such as DP-1, eDP-1 or HDMI-A-1 (hyprctl monitors lists them).",
+        "placeholder": "DP-1"
+      },
+      "keyboardLayout": {
+        "label": "Keyboard layout",
+        "description": "Leave empty to type with the remote's own layout. Or enter your keyboard's XKB layout, such as de, fr, gb, ch(fr) or us(intl), so keys type on the remote what they say on your keyboard.",
+        "placeholder": "de"
       }
     }
   }

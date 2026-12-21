@@ -125,6 +125,9 @@ const KEYS: Record<string, number> = {
   Lang2: 123,
   IntlYen: 124,
   MetaLeft: 125,
+  // Older Firefox names for the Super keys.
+  OSLeft: 125,
+  OSRight: 126,
   MetaRight: 126,
   ContextMenu: 127,
   MediaStop: 166,

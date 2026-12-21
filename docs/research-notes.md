@@ -64,3 +64,27 @@ commit, and update the SHA here.
   add it next to them.
 - Deliberately stricter than upstream: a `VideoFrame`, `CursorShape` or `ClipboardData` whose frame payload
   length differs from the length the message declares is reported as an error instead of being sliced.
+
+## 1.2.0 (screen modes, Dual420, clipboard pictures, keymaps)
+
+Re-read omacom/gliff at `09b7686aaa3015b0e3f14d027a11111f3de74e59` (unchanged since 1.0) on 2026-12-20:
+`crates/gliff-server/src/{main.rs,session.rs}`, `crates/gliff-proto/src/{chroma.rs,clipboard.rs,msg.rs}` and
+the client (`crates/gliff-client`).
+
+- Server flags: `--output <name|auto>` conflicts with `--headless`; `--low-bandwidth` forces Single420;
+  `--full-chroma` lets the CPU tier send Dual420. `--show-local-pointer` is a client-only flag.
+- Chroma: the server picks Dual420 when the Hello advertises it, unless low bandwidth or the CPU tier without
+  `--full-chroma`; it may drop to Single420 mid-session with a new StreamConfig when the client also lists
+  Single420. The client advertises `[Dual420, Single420]` and builds an aux decoder only for Dual420.
+- `chroma.rs` layout (W, H even): main Y = Y444, main UV = U/V at (2y, 2x); aux Y top half = U444 odd rows,
+  bottom half = V444 odd rows; aux UV = U/V at (2y, 2x+1). Colour is BT.709 limited range. The test port of
+  `split_yuv444` in `tests/frontend/player/dual420.test.ts` follows this.
+- Headless: the compositor draws the cursor into the frames, so the client hides its local pointer unless
+  `--show-local-pointer`. For mirrored outputs an empty or missing cursor shape shows the default pointer.
+- Keymap: the client sends XKB keymap text in Hello; the server compiles it with xkbcommon (includes are
+  resolved from the host's XKB data). The plugin sends
+  `xkb_keymap { keycodes "evdev+aliases(qwerty)"; types/compat "complete"; symbols "pc+<layout>+inet(evdev)";
+geometry "pc(pc105)" }` for a checked layout name, else "".
+- Clipboard: offers list MIME types and files; requests name a MIME type or a file index. The plugin serves and
+  fetches text and pictures (PNG, JPEG, WebP, GIF, BMP); files are not transferred (no file system access from
+  a plugin frame, and a picture can't be written to the local clipboard there, so it is offered as a download).

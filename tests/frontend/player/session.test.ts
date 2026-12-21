@@ -23,6 +23,7 @@ import {
 } from "../../../src/frontend/player/session";
 import { MAX_RECONNECT_ATTEMPTS } from "../../../src/frontend/player/backoff";
 import { DELTA, KEYFRAME, FakeSocket, fakeWebCodecs, picture } from "./fakes";
+import { isDualPicture } from "../../../src/frontend/player/dual420";
 
 // -- a stand-in for the protocol worker's modules ---------------------------
 
@@ -123,7 +124,12 @@ const VIDEO = (frameId: number, keyframe: boolean): ClientSessionEvent => ({
 
 function harness(
   overrides: Partial<SessionDeps> = {},
-  extra: { hostId?: number; options?: GliffSessionOptions } = {},
+  extra: {
+    hostId?: number;
+    options?: GliffSessionOptions;
+    dual420?: boolean;
+    keymap?: string;
+  } = {},
 ) {
   const sockets: FakeSocket[] = [];
   const codecs = fakeWebCodecs();
@@ -177,6 +183,8 @@ function harness(
     {
       hostId: extra.hostId ?? 7,
       ...(extra.options ? { options: extra.options } : {}),
+      ...(extra.dual420 !== undefined ? { dual420: extra.dual420 } : {}),
+      ...(extra.keymap !== undefined ? { keymap: extra.keymap } : {}),
       maxWidth: 3840,
       maxHeight: 2160,
     },
@@ -256,6 +264,7 @@ describe("handshake and streaming", () => {
       maxHeight: 2160,
       keymap: "",
       features: [],
+      chroma: [ChromaMode.Single420],
     });
 
     s.binary(frame({ events: [READY(), STREAM] }));
@@ -806,5 +815,127 @@ describe("clipboard through the session", () => {
       type: "ClipboardAbort",
       id: 3,
     });
+  });
+});
+
+describe("Dual420 (4:4:4)", () => {
+  const DUAL_STREAM = {
+    type: "streamConfig",
+    config: { ...STREAM.config, chroma: ChromaMode.Dual420 },
+  } as const satisfies ClientSessionEvent;
+  const DUAL_VIDEO = (frameId: number, aux: boolean): ClientSessionEvent => ({
+    type: "video",
+    frame: {
+      type: "VideoFrame",
+      frameId,
+      ptsUs: frameId * 16_000,
+      keyframe: true,
+      damage: [],
+      dataLen: KEYFRAME.length,
+      auxLen: aux ? KEYFRAME.length : 0,
+    },
+    data: KEYFRAME,
+    aux: aux ? KEYFRAME.slice() : new Uint8Array(),
+  });
+  const hello = (h: ReturnType<typeof harness>, s: FakeSocket) =>
+    h.sentMsgs(s)[0].hello as { chroma: number[]; keymap: string };
+
+  it("asks for 4:2:0 only unless the page can show 4:4:4", async () => {
+    const h = harness();
+    const s = await h.toRelaying();
+    expect(hello(h, s).chroma).toEqual([ChromaMode.Single420]);
+    expect(h.session.dual420Allowed).toBe(false);
+  });
+
+  it("advertises Dual420 first, and sends the chosen keymap", async () => {
+    const h = harness({}, { dual420: true, keymap: "xkb_keymap {};" });
+    const s = await h.toRelaying();
+    expect(hello(h, s)).toMatchObject({
+      chroma: [ChromaMode.Dual420, ChromaMode.Single420],
+      keymap: "xkb_keymap {};",
+    });
+  });
+
+  it("refuses a Dual420 stream it did not ask for", async () => {
+    const h = harness();
+    const s = await h.toRelaying();
+    s.binary(frame({ events: [READY(), DUAL_STREAM] }));
+    await settle();
+    expect(h.last().phase).toBe("error");
+  });
+
+  it("decodes both halves and shows them as one picture, acking once", async () => {
+    const h = harness({}, { dual420: true });
+    const s = await h.toRelaying();
+    s.binary(frame({ events: [READY(), DUAL_STREAM] }));
+    expect(h.log.streamConfig).toHaveLength(1);
+    s.binary(frame({ events: [DUAL_VIDEO(1, true)] }));
+    await settle();
+    expect(h.codecs.decoders).toHaveLength(2);
+    for (const d of h.codecs.decoders) {
+      expect(d.chunks.map((c) => c.timestamp)).toEqual([1]);
+    }
+    const [first, second] = h.codecs.decoders;
+    first!.init.output(picture(1));
+    expect(h.log.picture ?? []).toHaveLength(0);
+    second!.init.output(picture(1));
+    await settle();
+    expect(h.log.picture).toHaveLength(1);
+    expect(isDualPicture(h.log.picture![0])).toBe(true);
+    expect(h.last().phase).toBe("streaming");
+    const acks = h.sentMsgs(s).filter((m) => m.msg?.type === "FrameAck");
+    expect(acks).toHaveLength(1);
+  });
+
+  it("shows the main picture alone for a frame sent without aux", async () => {
+    const h = harness({}, { dual420: true });
+    const s = await h.toRelaying();
+    s.binary(frame({ events: [READY(), DUAL_STREAM] }));
+    s.binary(frame({ events: [DUAL_VIDEO(1, false)] }));
+    await settle();
+    // Only the main decoder had anything to decode.
+    const busy = h.codecs.decoders.filter((d) => d.chunks.length > 0);
+    expect(busy).toHaveLength(1);
+    const main = picture(1);
+    busy[0]!.init.output(main);
+    expect(h.log.picture).toEqual([main]);
+  });
+
+  it("goes back to 4:2:0 for a plain StreamConfig, closing the aux decoder", async () => {
+    const h = harness({}, { dual420: true });
+    const s = await h.toRelaying();
+    s.binary(frame({ events: [READY(), DUAL_STREAM] }));
+    s.binary(frame({ events: [DUAL_VIDEO(1, true)] }));
+    await settle();
+    expect(h.codecs.decoders).toHaveLength(2);
+    s.binary(frame({ events: [STREAM, VIDEO(2, true)] }));
+    await settle();
+    // Only one decoder is left open, and it gets the new frame.
+    const open = h.codecs.decoders.filter((d) => d.state !== "closed");
+    expect(open).toHaveLength(1);
+    expect(open[0]!.chunks.map((c) => c.timestamp)).toContain(2);
+    const live = h.codecs.decoders.find((d) =>
+      d.chunks.some((c) => c.timestamp === 2),
+    )!;
+    const p = picture(2);
+    live.init.output(p);
+    expect(h.log.picture).toEqual([p]);
+  });
+
+  it("reconnects asking for 4:2:0 when 4:4:4 cannot be shown", async () => {
+    const h = harness({}, { dual420: true });
+    const s = await h.toStreaming();
+    h.session.fallBackToSingle420();
+    expect(h.session.dual420Allowed).toBe(false);
+    expect(h.sentTypes(s)).toContain("Bye");
+    expect(s.controls.at(-1)).toEqual({ type: "close" });
+    await settle();
+    expect(h.sockets).toHaveLength(2);
+    const next = await h.toRelaying(1);
+    expect(hello(h, next).chroma).toEqual([ChromaMode.Single420]);
+    // Only once.
+    h.session.fallBackToSingle420();
+    await settle();
+    expect(h.sockets).toHaveLength(2);
   });
 });

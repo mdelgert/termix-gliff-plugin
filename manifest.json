@@ -1,7 +1,7 @@
 {
   "id": "gliff",
   "name": "gliff",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI: H.264 video, keyboard and mouse, streamed through Termix's own SSH connection.",
   "author": {
     "name": "Matthew Elgert"
@@ -79,6 +79,46 @@
             "descriptionKey": "settings.host.lowBandwidth.description",
             "requires": "enableGliff",
             "default": false
+          },
+          {
+            "key": "screen",
+            "type": "select",
+            "labelKey": "settings.host.screen.label",
+            "descriptionKey": "settings.host.screen.description",
+            "requires": "enableGliff",
+            "default": "focused",
+            "options": [
+              {
+                "value": "focused",
+                "labelKey": "settings.host.screen.focused"
+              },
+              {
+                "value": "headless",
+                "labelKey": "settings.host.screen.headless"
+              },
+              {
+                "value": "output",
+                "labelKey": "settings.host.screen.output"
+              }
+            ]
+          },
+          {
+            "key": "outputName",
+            "type": "string",
+            "labelKey": "settings.host.outputName.label",
+            "descriptionKey": "settings.host.outputName.description",
+            "placeholderKey": "settings.host.outputName.placeholder",
+            "requires": "enableGliff",
+            "default": ""
+          },
+          {
+            "key": "keyboardLayout",
+            "type": "string",
+            "labelKey": "settings.host.keyboardLayout.label",
+            "descriptionKey": "settings.host.keyboardLayout.description",
+            "placeholderKey": "settings.host.keyboardLayout.placeholder",
+            "requires": "enableGliff",
+            "default": ""
           }
         ]
       }

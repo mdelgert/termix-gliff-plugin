@@ -18,8 +18,16 @@ export interface Box extends Size {
 /**
  * Fits a `content`-shaped picture into `container`, centred, keeping the
  * aspect ratio (letterbox / pillarbox). Empty sizes give an empty box.
+ * With a `devicePixelRatio`, the box is snapped to whole device pixels, so
+ * a picture that fits 1:1 (a headless screen sized to the tab) is drawn
+ * without resampling blur, and never ends up a fraction larger than the
+ * container.
  */
-export function fitBox(content: Size, container: Size): Box {
+export function fitBox(
+  content: Size,
+  container: Size,
+  devicePixelRatio?: number,
+): Box {
   if (
     content.width <= 0 ||
     content.height <= 0 ||
@@ -32,6 +40,21 @@ export function fitBox(content: Size, container: Size): Box {
     container.width / content.width,
     container.height / content.height,
   );
+  if (devicePixelRatio !== undefined && devicePixelRatio > 0) {
+    const dpr = devicePixelRatio;
+    // Whole device pixels, never more than the container holds.
+    const snap = (v: number, max: number) =>
+      Math.min(Math.round(v * dpr), Math.floor(max * dpr)) / dpr;
+    const w = snap(content.width * factor, container.width);
+    const h = snap(content.height * factor, container.height);
+    const offset = (free: number) => Math.floor((free * dpr) / 2) / dpr;
+    return {
+      x: offset(container.width - w),
+      y: offset(container.height - h),
+      width: w,
+      height: h,
+    };
+  }
   // Hundredths of a pixel: no float noise in the CSS values.
   const round = (v: number) => Math.round(v * 100) / 100;
   const width = round(content.width * factor);

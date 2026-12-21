@@ -7,21 +7,27 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.1.0: stable.** Adds a per-host gliff section in Edit Host and a gliff connect button on host rows (see below). Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
+**1.2.0: stable.** Adds screen modes (a private headless screen or a chosen monitor, per host or per
+session), 4:4:4 colour (Dual420) where the browser can show it, pictures on the clipboard, non-US keyboard
+layouts and a tidier, HiDPI-exact player. 1.1.0 added the per-host gliff section in Edit Host and the gliff
+connect button on host rows (see below). Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
 Connect, live H.264 video decoded with WebCodecs, and keyboard and mouse input. It includes Check host, the
 SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (keyboard, mouse, cursor,
-reconnect, stats, opt-in text clipboard). Capabilities: `ui:surface`, `network:serve`, `hosts:read`,
+reconnect, stats, opt-in clipboard). Capabilities: `ui:surface`, `network:serve`, `hosts:read`,
 `ssh:connect`, `credentials:use`. User docs: [docs/index.md](docs/index.md).
 
-Planned after 1.0 (see [PLAN.md](PLAN.md) Phase 4 and 5): testing the CPU encoder, jump hosts and the
-untrusted-host-key path; better non-US keyboard layouts; gliff's 4:4:4 colour (Dual420); and golden protocol
-fixtures captured from the real Rust encoder (today's are derived by hand from upstream's layout).
+Not live-tested yet (see [PLAN.md](PLAN.md) Phase 5): the CPU encoder, jump hosts, the untrusted-host-key
+path, the 1.2.0 headless screen, Dual420 and keymaps against a real gliff-server; and golden protocol fixtures
+captured from the real Rust encoder (today's are derived by hand from upstream's layout). Clipboard files are
+not supported.
 
 ## Per-host gliff (Edit Host) and the host's gliff button
 
-Open a host in **Edit Host** (advanced view, with the SSH settings) and turn on **Enable gliff**. Two optional
-settings sit under it: **Video encoder** (Auto, GPU or CPU, which becomes `gliff-server --video`) and **Low
-bandwidth** (`--low-bandwidth`). Save, and the host's row in the host list gets a gliff button: one click opens
+Open a host in **Edit Host** (advanced view, with the SSH settings) and turn on **Enable gliff**. Optional
+settings sit under it: **Video encoder** (Auto, GPU or CPU, which becomes `gliff-server --video`), **Low
+bandwidth** (`--low-bandwidth`), **Screen** (focused monitor, a private headless screen with `--headless`, or a
+specific monitor with `--output <name>` and **Monitor name**) and **Keyboard layout** (an XKB layout such as
+`de`, sent as a keymap). The tab's **Options** panel overrides screen and keyboard for one session. Save, and the host's row in the host list gets a gliff button: one click opens
 that host's gliff tab and connects. The button has a low priority, so it never becomes the host's default
 connection. The host context menu (**Open in gliff**) and the sidebar tab keep working for every SSH host; the
 sidebar picker lists gliff-enabled hosts first, marked "(gliff on)". Details: [docs/index.md](docs/index.md).
