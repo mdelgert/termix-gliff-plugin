@@ -708,35 +708,116 @@ describe("session tab: Super button", () => {
   });
 });
 
-describe("session tab: Right Alt sends Super", () => {
-  it("is a live switch in Options, remembered for next time", async () => {
-    await connectAndStream();
+describe("session tab: Send Super with", () => {
+  afterEach(() => localStorage.clear());
+
+  /** The live group's "Send Super with" select. */
+  async function superKeySelect() {
     const panel = await openOptions();
     const live = within(panel).getByRole("region", {
       name: locales.session.options.liveGroup,
     });
-    const toggle = within(live).getByRole("switch", {
-      name: locales.session.rightAltSuper.toggle,
-    });
+    expect(within(live).getByText(locales.session.superKey.label)).toBeTruthy();
+    return within(live).getByRole("combobox");
+  }
+
+  async function choose(field: HTMLElement, option: string) {
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+    await waitFor(() => expect(field.textContent).toContain(option));
+  }
+
+  it("offers Off, Right Ctrl, Right Alt and Menu key, Off by default", async () => {
+    stubStreaming();
+    await renderHostTab();
+    const field = await superKeySelect();
+    expect(field.textContent).toContain(locales.session.superKey.off);
+    fireEvent.keyDown(field, { key: "Enter" });
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      locales.session.superKey.off,
+      locales.session.superKey["right-ctrl"],
+      locales.session.superKey["right-alt"],
+      locales.session.superKey.menu,
+    ]);
+  });
+
+  it("applies at once while connected and is remembered", async () => {
+    await connectAndStream();
+    const field = await superKeySelect();
     canvas().focus();
-    fireEvent.keyDown(canvas(), { code: "AltRight" });
-    fireEvent.keyUp(canvas(), { code: "AltRight" });
+    fireEvent.keyDown(canvas(), { code: "ControlRight" });
+    fireEvent.keyUp(canvas(), { code: "ControlRight" });
     expect(metaKeys()).toEqual([]);
 
-    fireEvent.click(toggle);
-    expect(localStorage.getItem("gliff.rightAltSuper")).toBe("1");
+    await choose(field, locales.session.superKey["right-ctrl"]);
+    expect(localStorage.getItem("gliff.superKey")).toBe("right-ctrl");
     canvas().focus();
-    const down = fireEvent.keyDown(canvas(), { code: "AltRight" });
-    expect(down).toBe(false); // default prevented: no browser Alt menus
-    fireEvent.keyUp(canvas(), { code: "AltRight" });
+    const down = fireEvent.keyDown(canvas(), { code: "ControlRight" });
+    expect(down).toBe(false); // default prevented: the browser never sees it
+    fireEvent.keyDown(canvas(), { code: "ControlRight", repeat: true });
+    fireEvent.keyUp(canvas(), { code: "ControlRight" });
     expect(metaKeys()).toEqual([
       { type: "Key", keycode: 125, pressed: true },
       { type: "Key", keycode: 125, pressed: false },
     ]);
     // Live: no reconnect.
     expect(sockets).toHaveLength(1);
-    fireEvent.click(toggle);
-    expect(localStorage.getItem("gliff.rightAltSuper")).toBe("0");
+  });
+
+  it("lets go of a held key when the choice changes", async () => {
+    await connectAndStream();
+    const field = await superKeySelect();
+    await choose(field, locales.session.superKey["right-alt"]);
+    canvas().focus();
+    fireEvent.keyDown(canvas(), { code: "AltRight" });
+    await choose(field, locales.session.superKey["right-ctrl"]);
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+  });
+
+  it("lets go of a held remapped key on disconnect", async () => {
+    localStorage.setItem("gliff.superKey", "menu");
+    await connectAndStream();
+    canvas().focus();
+    fireEvent.keyDown(canvas(), { code: "ContextMenu" });
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.tab.disconnect }),
+    );
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+  });
+
+  it("shares Super with the toolbar button", async () => {
+    localStorage.setItem("gliff.superKey", "right-ctrl");
+    await connectAndStream();
+    fireEvent.click(superButton());
+    fireEvent.keyDown(canvas(), { code: "ControlRight" });
+    fireEvent.keyUp(canvas(), { code: "ControlRight" });
+    expect(superButton().getAttribute("aria-pressed")).toBe("true");
+    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
+    fireEvent.click(superButton());
+    expect(metaKeys().at(-1)).toEqual({
+      type: "Key",
+      keycode: 125,
+      pressed: false,
+    });
+  });
+
+  it("carries over 1.2.1's Right Alt switch", async () => {
+    localStorage.setItem("gliff.rightAltSuper", "1");
+    await connectAndStream();
+    const field = await superKeySelect();
+    expect(field.textContent).toContain(locales.session.superKey["right-alt"]);
+    expect(localStorage.getItem("gliff.superKey")).toBe("right-alt");
+    expect(localStorage.getItem("gliff.rightAltSuper")).toBeNull();
+    canvas().focus();
+    fireEvent.keyDown(canvas(), { code: "AltRight" });
+    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
   });
 });
 
@@ -760,8 +841,8 @@ describe("session tab: live screen and keyboard", () => {
     const live = within(panel).getByRole("region", {
       name: locales.session.options.liveGroup,
     });
+    expect(within(live).getByText(locales.session.superKey.label)).toBeTruthy();
     for (const name of [
-      locales.session.rightAltSuper.toggle,
       locales.session.stats.toggle,
       locales.session.clipboard.toggle,
     ]) {

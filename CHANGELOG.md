@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.2
+
+Choose which key sends Super. No new capabilities.
+
+### Added
+
+- **Send Super with** in Options (under **Takes effect at once**): **Off** (default), **Right Ctrl**, **Right
+  Alt** or **Menu key**. The chosen key works as the remote's Super key and the browser never sees it; the
+  others keep their normal behaviour. It applies at once without reconnecting and is remembered in this browser
+
+### Changed
+
+- **Send Super with** replaces 1.2.1's **Right Alt sends Super** switch. A switch that was on carries over as
+  **Right Alt**; off or never set is **Off**
+- Changing the choice while the old or new key is held lets go of it, so nothing stays down on the remote
+
 ## 1.2.1
 
 Polish for using Super when your own desktop keeps the Super key, and no more disconnecting to change

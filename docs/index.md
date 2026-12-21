@@ -2,7 +2,7 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 1.2.1 adds a **Super** button and **Right Alt sends Super** (below), and lets you change screen and keyboard while connected. 1.2.0 added screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+Version 1.2.2 lets you choose which key sends Super (**Send Super with**, below). 1.2.1 added a **Super** button and a Super remap, and lets you change screen and keyboard while connected. 1.2.0 added screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
 
 Not tested against a live host yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, the first connection to a host whose key Termix has not trusted, and the 1.2.0 additions (headless screen, 4:4:4 colour, picture clipboard, keyboard layouts). They follow upstream gliff's own client and are covered by tests.
 
@@ -54,13 +54,13 @@ These choices apply to every session to that host while gliff is on for it, wher
 
 **Takes effect at once** (no reconnect):
 
-- **Right Alt sends Super**: Right Alt works as the remote's Super key, and the browser no longer treats it as Alt. Remembered in this browser.
+- **Send Super with**: **Off** (default), **Right Ctrl**, **Right Alt** or **Menu key**. The chosen key works as the remote's Super key, and the browser never sees it; every other key behaves as usual. Remembered in this browser (a 1.2.1 "Right Alt sends Super" that was on becomes **Right Alt**).
 - **Show local pointer** (headless screen only): a headless screen draws the remote pointer into the picture, so your own pointer is hidden over it. Turn this on to see both.
 - **Stream statistics** and **Share clipboard** (see Extras).
 
 ### Super key
 
-If your own desktop keeps the Super key (Hyprland, GNOME and others grab it before the browser sees it), use the **Super** button in the toolbar while the stream plays. Click it and it turns solid: Super is now held on the remote. Press the key for your shortcut (Return, Space, 1–9, Q...) straight away; focus stays on the remote desktop. Click **Super** again to let go. It also lets go on its own when you disconnect, when the stream ends or drops, when the browser window loses focus, or when you click outside the desktop, so Super never stays stuck. Or turn on **Right Alt sends Super** and hold Right Alt as you would Super. Both work together with a physical Super key: the remote gets one press and one release.
+If your own desktop keeps the Super key (Hyprland, GNOME and others grab it before the browser sees it), use the **Super** button in the toolbar while the stream plays. Click it and it turns solid: Super is now held on the remote. Press the key for your shortcut (Return, Space, 1–9, Q...) straight away; focus stays on the remote desktop. Click **Super** again to let go. It also lets go on its own when you disconnect, when the stream ends or drops, when the browser window loses focus, or when you click outside the desktop, so Super never stays stuck. Or pick a key in **Send Super with** (Right Ctrl if Right Alt already does something on your desktop) and hold it as you would Super. Changing the choice while a key is held lets go of it. The button, the chosen key and a physical Super key work together: the remote gets one press and one release.
 
 Keys are sent by position (evdev key codes). Which character they type depends on the keymap: with a keyboard layout chosen, the tab sends gliff-server an XKB keymap for it (`pc+<layout>+inet(evdev)`, compiled on the host from its own XKB data, as upstream gliff's client does), so keys type what your keyboard says. With none, the remote's own layout decides. Caps Lock and Num Lock follow yours.
 

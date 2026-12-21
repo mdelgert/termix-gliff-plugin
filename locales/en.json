@@ -139,9 +139,13 @@
       "hint": "Hold Super on the remote. Click, then press a key (Return, Space, 1–9…) for a remote shortcut. Click again to let go.",
       "on": "Super is held on the remote. Click to let go."
     },
-    "rightAltSuper": {
-      "toggle": "Right Alt sends Super",
-      "hint": "For when your own desktop keeps the Super key: press Right Alt to use Super on the remote."
+    "superKey": {
+      "label": "Send Super with",
+      "hint": "For when your own desktop keeps the Super key: hold this key to use Super on the remote.",
+      "off": "Off",
+      "right-ctrl": "Right Ctrl",
+      "right-alt": "Right Alt",
+      "menu": "Menu key"
     }
   },
   "settings": {

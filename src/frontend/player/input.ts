@@ -9,7 +9,7 @@
  *
  * Remote keys are held by *source*: a physical key (its `KeyboardEvent.code`)
  * or the toolbar's Super latch. Several sources can hold the same remote key
- * (physical Super, Right Alt remapped to Super and the latch all hold
+ * (physical Super, a key remapped to Super and the latch all hold
  * KEY_LEFTMETA); the remote sees one press when the first source takes it
  * and one release when the last lets go. Window blur, canvas blur and
  * detach let go of every source, the latch included.
@@ -68,7 +68,8 @@ export class InputController {
   private readonly sources = new Map<string, number>();
   /** How many sources hold each remote key. */
   private readonly holders = new Map<number, number>();
-  private rightAltSuper = false;
+  /** The `KeyboardEvent.code` that sends Super instead of itself, if any. */
+  private superKey: string | null = null;
   private readonly pressedButtons = new Set<number>();
   private readonly wheel: WheelState = { x: 0, y: 0 };
   private wheelAxes = new Set<Axis>();
@@ -100,13 +101,22 @@ export class InputController {
   }
 
   /**
-   * Right Alt sends Super instead. Changing it while Right Alt is held lets
-   * go of what that press holds, so nothing stays down.
+   * Which key (a `KeyboardEvent.code`, or null for none) sends Super
+   * instead of itself. Changing it while the old or new key is held lets go
+   * of what those presses hold, so nothing stays down; the next press
+   * follows the new choice.
    */
-  setRightAltSuper(on: boolean): void {
-    if (on === this.rightAltSuper) return;
-    this.rightAltSuper = on;
-    this.letGo("AltRight");
+  setSuperKey(code: string | null): void {
+    if (code === this.superKey) return;
+    const old = this.superKey;
+    this.superKey = code;
+    if (old) this.letGo(old);
+    if (code) this.letGo(code);
+  }
+
+  /** The key that currently sends Super, or null. */
+  get superKeyCode(): string | null {
+    return this.superKey;
   }
 
   attach(): void {
@@ -210,11 +220,12 @@ export class InputController {
     // An input method is composing: its keys are not physical presses.
     if (e.isComposing) return;
     const keycode =
-      e.code === "AltRight" && this.rightAltSuper
+      this.superKey !== null && e.code === this.superKey
         ? KEY_LEFTMETA
         : evdevKey(e.code);
     if (keycode === undefined) return;
-    // Also keeps a remapped Right Alt from opening the browser's menus.
+    // Also keeps a remapped key from reaching the browser (Alt menus,
+    // the context menu key).
     e.preventDefault();
     e.stopPropagation();
     if (pressed) {

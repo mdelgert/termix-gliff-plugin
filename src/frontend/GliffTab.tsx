@@ -32,6 +32,14 @@ import {
   type ScreenPick,
 } from "./launch.js";
 import { MAX_RECONNECT_ATTEMPTS } from "./player/backoff.js";
+import {
+  SUPER_KEY_CHOICES,
+  isSuperKeyChoice,
+  readSuperKeyChoice,
+  storeSuperKeyChoice,
+  superKeyCode,
+  type SuperKeyChoice,
+} from "./super-key.js";
 import type { ClipboardImage } from "./player/clipboard.js";
 import { browserWebCodecs } from "./player/decoder.js";
 import {
@@ -59,9 +67,6 @@ const MAX_STREAM = { width: 7680, height: 4320 };
 /** localStorage key of the "Show local pointer" choice. */
 const LOCAL_POINTER_KEY = "gliff.showLocalPointer";
 
-/** localStorage key of the "Right Alt sends Super" choice. */
-const RIGHT_ALT_SUPER_KEY = "gliff.rightAltSuper";
-
 const ACTIVE: ReadonlySet<SessionState["phase"]> = new Set([
   "connecting",
   "starting",
@@ -74,6 +79,14 @@ interface Live {
   session: GliffSession;
   surface: Surface;
   input: InputController;
+}
+
+function browserStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function storedFlag(key: string): boolean {
@@ -123,11 +136,11 @@ export function GliffTab({ host, tab }: TabProps) {
     storedFlag(LOCAL_POINTER_KEY),
   );
   const [superOn, setSuperOn] = useState(false);
-  const [rightAltSuper, setRightAltSuper] = useState(() =>
-    storedFlag(RIGHT_ALT_SUPER_KEY),
+  const [superKey, setSuperKey] = useState<SuperKeyChoice>(() =>
+    readSuperKeyChoice(browserStorage()),
   );
-  const rightAltSuperRef = useRef(rightAltSuper);
-  rightAltSuperRef.current = rightAltSuper;
+  const superKeyRef = useRef(superKey);
+  superKeyRef.current = superKey;
   const [liveScreen, setLiveScreen] = useState<ScreenChoice | null>(null);
   const [captured, setCaptured] = useState(false);
   const [wasCaptured, setWasCaptured] = useState(false);
@@ -330,7 +343,7 @@ export function GliffTab({ host, tab }: TabProps) {
       },
       onSuperLatch: setSuperOn,
     });
-    input.setRightAltSuper(rightAltSuperRef.current);
+    input.setSuperKey(superKeyCode(superKeyRef.current));
     input.attach();
     session.setClipboardEnabled(clipboardOnRef.current);
     live.current = { session, surface, input };
@@ -399,10 +412,10 @@ export function GliffTab({ host, tab }: TabProps) {
     current.input.setSuperLatch(!current.input.superLatched);
   };
 
-  const toggleRightAltSuper = (value: boolean) => {
-    setRightAltSuper(value);
-    storeFlag(RIGHT_ALT_SUPER_KEY, value);
-    live.current?.input.setRightAltSuper(value);
+  const changeSuperKey = (value: SuperKeyChoice) => {
+    setSuperKey(value);
+    storeSuperKeyChoice(browserStorage(), value);
+    live.current?.input.setSuperKey(superKeyCode(value));
   };
 
   const toggleClipboard = (value: boolean) => {
@@ -626,11 +639,18 @@ export function GliffTab({ host, tab }: TabProps) {
             <h3 className="text-xs font-semibold text-muted-foreground">
               {t("session.options.liveGroup")}
             </h3>
-            <SwitchRow
-              label={t("session.rightAltSuper.toggle")}
-              description={t("session.rightAltSuper.hint")}
-              checked={rightAltSuper}
-              onChange={toggleRightAltSuper}
+            <SelectField
+              className="max-w-xs"
+              label={t("session.superKey.label")}
+              hint={t("session.superKey.hint")}
+              value={superKey}
+              onChange={(value) => {
+                if (isSuperKeyChoice(value)) changeSuperKey(value);
+              }}
+              options={SUPER_KEY_CHOICES.map((choice) => ({
+                value: choice,
+                label: t(`session.superKey.${choice}`),
+              }))}
             />
             {plannedHeadless && (
               <SwitchRow

@@ -425,42 +425,67 @@ describe("Super latch (toolbar button)", () => {
   });
 });
 
-describe("Right Alt sends Super", () => {
-  it("sends Right Alt as itself while off", () => {
+const KEY_RIGHTCTRL = 97;
+const KEY_COMPOSE = 127;
+
+describe("a key that sends Super", () => {
+  const cases = [
+    { code: "ControlRight", native: KEY_RIGHTCTRL },
+    { code: "AltRight", native: KEY_RIGHTALT },
+    { code: "ContextMenu", native: KEY_COMPOSE },
+  ];
+
+  it("sends nothing remapped while off", () => {
+    expect(input.superKeyCode).toBeNull();
     el.focus();
-    key("keydown", "AltRight");
-    key("keyup", "AltRight");
-    expect(keys()).toEqual([
-      ["key", KEY_RIGHTALT, true],
-      ["key", KEY_RIGHTALT, false],
-    ]);
+    for (const { code, native } of cases) {
+      key("keydown", code);
+      key("keyup", code);
+      expect(keys().slice(-2)).toEqual([
+        ["key", native, true],
+        ["key", native, false],
+      ]);
+    }
   });
 
-  it("sends Super for Right Alt, keeping it from the browser", () => {
-    input.setRightAltSuper(true);
+  for (const { code } of cases) {
+    it(`sends Super for ${code}, keeping it from the browser`, () => {
+      input.setSuperKey(code);
+      expect(input.superKeyCode).toBe(code);
+      el.focus();
+      const down = key("keydown", code);
+      expect(down.defaultPrevented).toBe(true);
+      const repeat = key("keydown", code, { repeat: true });
+      expect(repeat.defaultPrevented).toBe(true);
+      const up = key("keyup", code);
+      expect(up.defaultPrevented).toBe(true);
+      expect(keys()).toEqual([
+        ["key", KEY_LEFTMETA, true],
+        ["key", KEY_LEFTMETA, false],
+      ]);
+    });
+  }
+
+  it("leaves the other keys alone", () => {
+    input.setSuperKey("ControlRight");
     el.focus();
-    const down = key("keydown", "AltRight");
-    expect(down.defaultPrevented).toBe(true);
-    const repeat = key("keydown", "AltRight", { repeat: true });
-    expect(repeat.defaultPrevented).toBe(true);
-    const up = key("keyup", "AltRight");
-    expect(up.defaultPrevented).toBe(true);
-    expect(keys()).toEqual([
-      ["key", KEY_LEFTMETA, true],
-      ["key", KEY_LEFTMETA, false],
-    ]);
-    // Left Alt is untouched.
+    key("keydown", "AltRight");
+    key("keydown", "ControlLeft");
     key("keydown", "AltLeft");
-    expect(keys().at(-1)).toEqual(["key", KEY_LEFTALT, true]);
+    expect(keys()).toEqual([
+      ["key", KEY_RIGHTALT, true],
+      ["key", 29, true],
+      ["key", KEY_LEFTALT, true],
+    ]);
   });
 
   it("shares remote Super with the physical key and the latch", () => {
-    input.setRightAltSuper(true);
+    input.setSuperKey("ControlRight");
     el.focus();
-    key("keydown", "AltRight");
+    key("keydown", "ControlRight");
     key("keydown", "MetaLeft");
     input.setSuperLatch(true);
-    key("keyup", "AltRight");
+    key("keyup", "ControlRight");
     key("keyup", "MetaLeft");
     expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
     input.setSuperLatch(false);
@@ -470,44 +495,84 @@ describe("Right Alt sends Super", () => {
     ]);
   });
 
-  it("lets go when switched off while Right Alt is held", () => {
-    input.setRightAltSuper(true);
+  it("lets go when switched off while the key is held", () => {
+    input.setSuperKey("ControlRight");
     el.focus();
-    key("keydown", "AltRight");
-    input.setRightAltSuper(false);
+    key("keydown", "ControlRight");
+    input.setSuperKey(null);
     expect(keys()).toEqual([
       ["key", KEY_LEFTMETA, true],
       ["key", KEY_LEFTMETA, false],
     ]);
-    // The late release sends nothing more; the next press is Right Alt.
-    key("keyup", "AltRight");
+    // The late release sends nothing more; the next press is Right Ctrl.
+    key("keyup", "ControlRight");
     expect(keys()).toHaveLength(2);
-    key("keydown", "AltRight");
-    key("keyup", "AltRight");
+    key("keydown", "ControlRight");
+    key("keyup", "ControlRight");
     expect(keys().slice(2)).toEqual([
-      ["key", KEY_RIGHTALT, true],
-      ["key", KEY_RIGHTALT, false],
+      ["key", KEY_RIGHTCTRL, true],
+      ["key", KEY_RIGHTCTRL, false],
     ]);
   });
 
-  it("lets go when switched on while Right Alt is held", () => {
+  it("lets go when the key is chosen while held as itself", () => {
     el.focus();
-    key("keydown", "AltRight");
-    input.setRightAltSuper(true);
-    key("keyup", "AltRight");
+    key("keydown", "ControlRight");
+    input.setSuperKey("ControlRight");
+    key("keyup", "ControlRight");
     expect(keys()).toEqual([
-      ["key", KEY_RIGHTALT, true],
-      ["key", KEY_RIGHTALT, false],
+      ["key", KEY_RIGHTCTRL, true],
+      ["key", KEY_RIGHTCTRL, false],
     ]);
   });
 
-  it("lets go of a remapped Right Alt on window blur", () => {
-    input.setRightAltSuper(true);
+  it("lets go when switching from one remapped key to another while held", () => {
+    input.setSuperKey("AltRight");
     el.focus();
     key("keydown", "AltRight");
+    key("keydown", "ControlRight");
+    input.setSuperKey("ControlRight");
+    // Right Alt's Super and Right Ctrl's own press are both let go.
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_RIGHTCTRL, true],
+      ["key", KEY_LEFTMETA, false],
+      ["key", KEY_RIGHTCTRL, false],
+    ]);
+    key("keyup", "AltRight");
+    key("keyup", "ControlRight");
+    expect(keys()).toHaveLength(4);
+    key("keydown", "ControlRight");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, true]);
+    key("keydown", "AltRight");
+    expect(keys().at(-1)).toEqual(["key", KEY_RIGHTALT, true]);
+  });
+
+  it("keeps the latch when the remap changes", () => {
+    input.setSuperKey("AltRight");
+    input.setSuperLatch(true);
+    el.focus();
+    key("keydown", "AltRight");
+    input.setSuperKey("ContextMenu");
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    expect(input.superLatched).toBe(true);
+  });
+
+  it("lets go of a remapped key on window blur", () => {
+    input.setSuperKey("ContextMenu");
+    el.focus();
+    key("keydown", "ContextMenu");
     window.dispatchEvent(new Event("blur"));
     expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
-    key("keyup", "AltRight");
+    key("keyup", "ContextMenu");
     expect(keys()).toHaveLength(2);
+  });
+
+  it("lets go of a remapped key on detach", () => {
+    input.setSuperKey("ControlRight");
+    el.focus();
+    key("keydown", "ControlRight");
+    input.detach();
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
   });
 });
