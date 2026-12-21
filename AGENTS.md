@@ -78,7 +78,7 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (1.2.2): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+- What it does (1.2.3): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
   menu (host-bound) or the rail (host picker). Per host: `contributes.settings.host` (enableKey
   `enableGliff`, fields `video` auto/gpu/cpu and `lowBandwidth`; keys and parsing in
   `src/shared/gliff/host-settings.ts`). Hosts with it on get the `gliff-connect` host action (kind `connect`,
@@ -98,9 +98,12 @@ aren't obvious from the code, and anything that has bitten you before.
   remote→local only as a download (frames can't write pictures to the clipboard). Headless hides the local
   pointer unless "Show local pointer" (localStorage `gliff.showLocalPointer`). 1.2.1: `InputController`
   holds remote keys by source (a `KeyboardEvent.code` or the toolbar latch) with a count per evdev key, so
-  physical Super, a key remapped to Super (`setSuperKey(code)`; 1.2.2 choices off/right-ctrl/right-alt/menu in
-  `src/frontend/super-key.ts`, localStorage `gliff.superKey`, migrated once from 1.2.1's `gliff.rightAltSuper`) and the
-  toolbar Super latch (`setSuperLatch`) share KEY_LEFTMETA; `releaseAll` (window/canvas blur, detach, leaving
+  physical Super and the toolbar's one-shot Super (`setSuperLatch`; 1.2.3: let go after the first
+  non-modifier key's release, modifiers keep it armed) share KEY_LEFTMETA. The 1.2.1/1.2.2 Super remap was
+  removed in 1.2.3 (Right Ctrl/Alt/Menu clash with Ctrl+W and Omarchy bindings); the tab clears its old
+  localStorage keys (`src/frontend/fullscreen.ts` `forgetRetiredSettings`). Fullscreen puts the tab root (toolbar
+  included) in fullscreen and calls `navigator.keyboard.lock()` with no list on `fullscreenchange`, unlock on
+  leaving/unmount, all best effort; `releaseAll` (window/canvas blur, detach, leaving
   `streaming`, Disconnect) also drops the latch. The Super button keeps focus on the canvas
   (`onMouseDown` preventDefault + refocus). Screen/keyboard changes while active call `applyLive`, which
   reconnects only when the planned options/keymap differ from the running session's (`launchKey`). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`

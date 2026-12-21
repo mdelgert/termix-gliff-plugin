@@ -8,7 +8,13 @@ import {
   it,
   vi,
 } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   renderWithApp,
   type RenderedPluginApp,
@@ -638,7 +644,7 @@ describe("session tab: Super button", () => {
     expect(superButton().title).toBe(locales.session.super.hint);
   });
 
-  it("latches Super on the remote and back off, keeping focus on the desktop", async () => {
+  it("sends Super + the next key once, keeping focus on the desktop", async () => {
     await connectAndStream();
     // Pressing the button does not move focus away from the desktop.
     expect(fireEvent.mouseDown(superButton())).toBe(false);
@@ -648,15 +654,54 @@ describe("session tab: Super button", () => {
     expect(document.activeElement).toBe(canvas());
     expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
 
-    // The next key goes straight to the remote, with Super held.
-    fireEvent.keyDown(canvas(), { code: "Enter" });
-    expect(sentMsgs.filter((m) => m.type === "Key").at(-1)).toEqual({
-      type: "Key",
-      keycode: 28,
-      pressed: true,
-    });
-    fireEvent.keyUp(canvas(), { code: "Enter" });
+    // Super + W: the key goes straight to the remote with Super held,
+    // then Super lets go on its own.
+    fireEvent.keyDown(canvas(), { code: "KeyW" });
+    fireEvent.keyUp(canvas(), { code: "KeyW" });
+    expect(
+      sentMsgs
+        .filter((m) => m.type === "Key")
+        .map((m) => [m.keycode, m.pressed]),
+    ).toEqual([
+      [125, true],
+      [17, true],
+      [17, false],
+      [125, false],
+    ]);
+    await waitFor(() =>
+      expect(superButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(superButton().title).toBe(locales.session.super.hint);
+  });
 
+  it("keeps Super through Shift for Super + Shift + 2", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton());
+    fireEvent.keyDown(canvas(), { code: "ShiftLeft" });
+    expect(superButton().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(canvas(), { code: "Digit2" });
+    fireEvent.keyUp(canvas(), { code: "Digit2" });
+    fireEvent.keyUp(canvas(), { code: "ShiftLeft" });
+    expect(
+      sentMsgs
+        .filter((m) => m.type === "Key")
+        .map((m) => [m.keycode, m.pressed]),
+    ).toEqual([
+      [125, true],
+      [42, true],
+      [3, true],
+      [3, false],
+      [125, false],
+      [42, false],
+    ]);
+    await waitFor(() =>
+      expect(superButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+  });
+
+  it("cancels on a second click", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton());
     fireEvent.click(superButton());
     expect(superButton().getAttribute("aria-pressed")).toBe("false");
     expect(metaKeys()).toEqual([
@@ -708,116 +753,165 @@ describe("session tab: Super button", () => {
   });
 });
 
-describe("session tab: Send Super with", () => {
+describe("session tab: Super remap removed", () => {
   afterEach(() => localStorage.clear());
 
-  /** The live group's "Send Super with" select. */
-  async function superKeySelect() {
+  it("has no remap in Options and forgets what 1.2.1/1.2.2 stored", async () => {
+    localStorage.setItem("gliff.superKey", "right-ctrl");
+    localStorage.setItem("gliff.rightAltSuper", "1");
+    await connectAndStream();
+    await waitFor(() =>
+      expect(localStorage.getItem("gliff.superKey")).toBeNull(),
+    );
+    expect(localStorage.getItem("gliff.rightAltSuper")).toBeNull();
     const panel = await openOptions();
     const live = within(panel).getByRole("region", {
       name: locales.session.options.liveGroup,
     });
-    expect(within(live).getByText(locales.session.superKey.label)).toBeTruthy();
-    return within(live).getByRole("combobox");
-  }
-
-  async function choose(field: HTMLElement, option: string) {
-    fireEvent.keyDown(field, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: option }));
-    await waitFor(() => expect(field.textContent).toContain(option));
-  }
-
-  it("offers Off, Right Ctrl, Right Alt and Menu key, Off by default", async () => {
-    stubStreaming();
-    await renderHostTab();
-    const field = await superKeySelect();
-    expect(field.textContent).toContain(locales.session.superKey.off);
-    fireEvent.keyDown(field, { key: "Enter" });
-    const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual([
-      locales.session.superKey.off,
-      locales.session.superKey["right-ctrl"],
-      locales.session.superKey["right-alt"],
-      locales.session.superKey.menu,
-    ]);
-  });
-
-  it("applies at once while connected and is remembered", async () => {
-    await connectAndStream();
-    const field = await superKeySelect();
+    expect(within(live).queryByRole("combobox")).toBeNull();
+    // Right Ctrl is Right Ctrl.
     canvas().focus();
     fireEvent.keyDown(canvas(), { code: "ControlRight" });
-    fireEvent.keyUp(canvas(), { code: "ControlRight" });
     expect(metaKeys()).toEqual([]);
-
-    await choose(field, locales.session.superKey["right-ctrl"]);
-    expect(localStorage.getItem("gliff.superKey")).toBe("right-ctrl");
-    canvas().focus();
-    const down = fireEvent.keyDown(canvas(), { code: "ControlRight" });
-    expect(down).toBe(false); // default prevented: the browser never sees it
-    fireEvent.keyDown(canvas(), { code: "ControlRight", repeat: true });
-    fireEvent.keyUp(canvas(), { code: "ControlRight" });
-    expect(metaKeys()).toEqual([
-      { type: "Key", keycode: 125, pressed: true },
-      { type: "Key", keycode: 125, pressed: false },
-    ]);
-    // Live: no reconnect.
-    expect(sockets).toHaveLength(1);
-  });
-
-  it("lets go of a held key when the choice changes", async () => {
-    await connectAndStream();
-    const field = await superKeySelect();
-    await choose(field, locales.session.superKey["right-alt"]);
-    canvas().focus();
-    fireEvent.keyDown(canvas(), { code: "AltRight" });
-    await choose(field, locales.session.superKey["right-ctrl"]);
-    expect(metaKeys()).toEqual([
-      { type: "Key", keycode: 125, pressed: true },
-      { type: "Key", keycode: 125, pressed: false },
-    ]);
-  });
-
-  it("lets go of a held remapped key on disconnect", async () => {
-    localStorage.setItem("gliff.superKey", "menu");
-    await connectAndStream();
-    canvas().focus();
-    fireEvent.keyDown(canvas(), { code: "ContextMenu" });
-    fireEvent.click(
-      screen.getByRole("button", { name: locales.tab.disconnect }),
-    );
-    expect(metaKeys()).toEqual([
-      { type: "Key", keycode: 125, pressed: true },
-      { type: "Key", keycode: 125, pressed: false },
-    ]);
-  });
-
-  it("shares Super with the toolbar button", async () => {
-    localStorage.setItem("gliff.superKey", "right-ctrl");
-    await connectAndStream();
-    fireEvent.click(superButton());
-    fireEvent.keyDown(canvas(), { code: "ControlRight" });
-    fireEvent.keyUp(canvas(), { code: "ControlRight" });
-    expect(superButton().getAttribute("aria-pressed")).toBe("true");
-    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
-    fireEvent.click(superButton());
-    expect(metaKeys().at(-1)).toEqual({
+    expect(sentMsgs.filter((m) => m.type === "Key").at(-1)).toEqual({
       type: "Key",
-      keycode: 125,
-      pressed: false,
+      keycode: 97,
+      pressed: true,
+    });
+  });
+});
+
+describe("session tab: fullscreen", () => {
+  let fullscreenElement: Element | null;
+  let lock: ReturnType<typeof vi.fn>;
+  let unlock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fullscreenElement = null;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => fullscreenElement,
+    });
+    document.exitFullscreen = vi.fn(async () => {
+      fullscreenElement = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    HTMLElement.prototype.requestFullscreen = vi.fn(async function (
+      this: HTMLElement,
+    ) {
+      fullscreenElement = this;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    lock = vi.fn(async () => {});
+    unlock = vi.fn();
+    Object.defineProperty(navigator, "keyboard", {
+      configurable: true,
+      value: { lock, unlock },
     });
   });
 
-  it("carries over 1.2.1's Right Alt switch", async () => {
-    localStorage.setItem("gliff.rightAltSuper", "1");
+  afterEach(() => {
+    delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+    delete (HTMLElement.prototype as { requestFullscreen?: unknown })
+      .requestFullscreen;
+    delete (document as { exitFullscreen?: unknown }).exitFullscreen;
+    delete (navigator as { keyboard?: unknown }).keyboard;
+  });
+
+  const fullscreenButton = () =>
+    screen.getByRole("button", {
+      name: new RegExp(
+        `^(${locales.session.fullscreen.enter}|${locales.session.fullscreen.exit})$`,
+      ),
+    }) as HTMLButtonElement;
+
+  it("fills the screen with the whole tab, locks the keyboard and comes back", async () => {
     await connectAndStream();
-    const field = await superKeySelect();
-    expect(field.textContent).toContain(locales.session.superKey["right-alt"]);
-    expect(localStorage.getItem("gliff.superKey")).toBe("right-alt");
-    expect(localStorage.getItem("gliff.rightAltSuper")).toBeNull();
-    canvas().focus();
-    fireEvent.keyDown(canvas(), { code: "AltRight" });
-    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
+    const button = fullscreenButton();
+    expect(button.getAttribute("aria-label")).toBe(
+      locales.session.fullscreen.enter,
+    );
+    expect(button.title).toBe(locales.session.fullscreen.enterHint);
+    expect(fireEvent.mouseDown(button)).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
+    );
+    // The tab (toolbar included) is what fills the screen.
+    expect(fullscreenElement).toBe(
+      screen.getByTestId("gliff-video-area").closest(".bg-background"),
+    );
+    expect(fullscreenElement!.contains(superButton())).toBe(true);
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(lock.mock.calls[0]).toEqual([]); // every key, Escape included
+    expect(document.activeElement).toBe(canvas());
+    expect(fullscreenButton().getAttribute("aria-label")).toBe(
+      locales.session.fullscreen.exit,
+    );
+
+    fireEvent.click(fullscreenButton());
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(unlock).toHaveBeenCalled();
+    expect(document.activeElement).toBe(canvas());
+  });
+
+  it("unlocks when fullscreen ends some other way (hold Esc)", async () => {
+    await connectAndStream();
+    fireEvent.click(fullscreenButton());
+    await waitFor(() => expect(lock).toHaveBeenCalled());
+    unlock.mockClear();
+    fullscreenElement = null;
+    document.dispatchEvent(new Event("fullscreenchange"));
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(unlock).toHaveBeenCalled();
+  });
+
+  it("still goes fullscreen when keyboard lock is refused or missing", async () => {
+    lock.mockRejectedValue(new Error("NotAllowedError: permissions policy"));
+    await connectAndStream();
+    fireEvent.click(fullscreenButton());
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(fullscreenButton());
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+
+    delete (navigator as { keyboard?: unknown }).keyboard;
+    fireEvent.click(fullscreenButton());
+    await waitFor(() =>
+      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
+    );
+  });
+
+  it("says so when the page may not go fullscreen", async () => {
+    HTMLElement.prototype.requestFullscreen = vi.fn(async () => {
+      throw new TypeError("Disallowed by permissions policy");
+    });
+    await connectAndStream();
+    fireEvent.click(fullscreenButton());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      locales.session.fullscreen.unavailable,
+    );
+    expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false");
+    expect(lock).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("unlocks and leaves fullscreen when the tab closes", async () => {
+    await connectAndStream();
+    fireEvent.click(fullscreenButton());
+    await waitFor(() => expect(lock).toHaveBeenCalled());
+    unlock.mockClear();
+    cleanup(); // unmounts the tab
+    expect(unlock).toHaveBeenCalled();
+    expect(document.exitFullscreen).toHaveBeenCalled();
   });
 });
 
@@ -841,7 +935,6 @@ describe("session tab: live screen and keyboard", () => {
     const live = within(panel).getByRole("region", {
       name: locales.session.options.liveGroup,
     });
-    expect(within(live).getByText(locales.session.superKey.label)).toBeTruthy();
     for (const name of [
       locales.session.stats.toggle,
       locales.session.clipboard.toggle,

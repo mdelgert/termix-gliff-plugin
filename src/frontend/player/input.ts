@@ -8,11 +8,15 @@
  * `client-repeat` feature, so the server repeats held keys itself.
  *
  * Remote keys are held by *source*: a physical key (its `KeyboardEvent.code`)
- * or the toolbar's Super latch. Several sources can hold the same remote key
- * (physical Super, a key remapped to Super and the latch all hold
- * KEY_LEFTMETA); the remote sees one press when the first source takes it
- * and one release when the last lets go. Window blur, canvas blur and
- * detach let go of every source, the latch included.
+ * or the toolbar's one-shot Super. Both can hold KEY_LEFTMETA; the remote
+ * sees one press when the first source takes it and one release when the
+ * last lets go. Window blur, canvas blur, Shift+Escape and detach let go of
+ * every source, the one-shot Super included.
+ *
+ * One-shot Super (the toolbar button): arming holds remote Super at once.
+ * Modifier presses (Shift, Ctrl, Alt, Super) leave it armed; the first
+ * other key is sent with Super held, and Super is let go right after that
+ * key's release. So Super+W, Super+Return and Super+Shift+2 all work.
  */
 
 import { Axis } from "../../shared/gliff/types.js";
@@ -60,16 +64,32 @@ const WHEEL_STOP_MS = 150;
 /** Linux KEY_LEFTMETA: the remote's Super key. */
 export const KEY_LEFTMETA = 125;
 
-/** The source name of the toolbar's Super latch. */
+/** The source name of the toolbar's one-shot Super. */
 const LATCH = "latch:super";
+
+/** Keys that do not use up a one-shot Super. */
+const MODIFIER_CODES: ReadonlySet<string> = new Set([
+  "ShiftLeft",
+  "ShiftRight",
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "OSLeft",
+  "OSRight",
+  "CapsLock",
+  "NumLock",
+]);
 
 export class InputController {
   /** Remote key held by each source. */
   private readonly sources = new Map<string, number>();
   /** How many sources hold each remote key. */
   private readonly holders = new Map<number, number>();
-  /** The `KeyboardEvent.code` that sends Super instead of itself, if any. */
-  private superKey: string | null = null;
+  /** The key sent with a one-shot Super; Super goes when it is released. */
+  private oneShotKey: string | null = null;
   private readonly pressedButtons = new Set<number>();
   private readonly wheel: WheelState = { x: 0, y: 0 };
   private wheelAxes = new Set<Axis>();
@@ -84,39 +104,22 @@ export class InputController {
     return this._captured;
   }
 
-  /** Whether the toolbar's Super latch holds remote Super. */
+  /** Whether the toolbar's one-shot Super is armed (holds remote Super). */
   get superLatched(): boolean {
     return this.sources.has(LATCH);
   }
 
   /**
-   * Holds (or lets go of) remote Super for the toolbar button, whatever
-   * else is holding it. Works without keyboard capture.
+   * Arms (or cancels) the toolbar's one-shot Super: remote Super goes down
+   * at once and is let go after the next non-modifier key, or now when
+   * cancelled. Works without keyboard capture.
    */
   setSuperLatch(on: boolean): void {
     if (on === this.superLatched) return;
+    this.oneShotKey = null;
     if (on) this.hold(LATCH, KEY_LEFTMETA);
     else this.letGo(LATCH);
     this.o.onSuperLatch?.(on);
-  }
-
-  /**
-   * Which key (a `KeyboardEvent.code`, or null for none) sends Super
-   * instead of itself. Changing it while the old or new key is held lets go
-   * of what those presses hold, so nothing stays down; the next press
-   * follows the new choice.
-   */
-  setSuperKey(code: string | null): void {
-    if (code === this.superKey) return;
-    const old = this.superKey;
-    this.superKey = code;
-    if (old) this.letGo(old);
-    if (code) this.letGo(code);
-  }
-
-  /** The key that currently sends Super, or null. */
-  get superKeyCode(): string | null {
-    return this.superKey;
   }
 
   attach(): void {
@@ -165,6 +168,7 @@ export class InputController {
    */
   releaseAll(): void {
     const latched = this.superLatched;
+    this.oneShotKey = null;
     for (const key of this.holders.keys()) this.o.sink.key(key, false);
     this.holders.clear();
     this.sources.clear();
@@ -219,22 +223,25 @@ export class InputController {
     }
     // An input method is composing: its keys are not physical presses.
     if (e.isComposing) return;
-    const keycode =
-      this.superKey !== null && e.code === this.superKey
-        ? KEY_LEFTMETA
-        : evdevKey(e.code);
+    const keycode = evdevKey(e.code);
     if (keycode === undefined) return;
-    // Also keeps a remapped key from reaching the browser (Alt menus,
-    // the context menu key).
     e.preventDefault();
     e.stopPropagation();
     if (pressed) {
       if (e.repeat || this.sources.has(e.code)) return;
       this.sendLocks(e);
       this.hold(e.code, keycode);
+      // The key a one-shot Super goes with.
+      if (
+        this.superLatched &&
+        this.oneShotKey === null &&
+        !MODIFIER_CODES.has(e.code)
+      ) {
+        this.oneShotKey = e.code;
+      }
     } else {
-      // Releases what the press held, even if the remap changed since.
       this.letGo(e.code);
+      if (this.oneShotKey === e.code) this.setSuperLatch(false);
     }
   }
 

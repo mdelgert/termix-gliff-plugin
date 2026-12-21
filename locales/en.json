@@ -136,16 +136,15 @@
     },
     "super": {
       "label": "Super",
-      "hint": "Hold Super on the remote. Click, then press a key (Return, Space, 1–9…) for a remote shortcut. Click again to let go.",
-      "on": "Super is held on the remote. Click to let go."
+      "hint": "Click once, then press a key to send Super + key (e.g. W, Return, 1–9). Releases automatically.",
+      "on": "Super is armed: press a key to send Super + key. Click again to cancel."
     },
-    "superKey": {
-      "label": "Send Super with",
-      "hint": "For when your own desktop keeps the Super key: hold this key to use Super on the remote.",
-      "off": "Off",
-      "right-ctrl": "Right Ctrl",
-      "right-alt": "Right Alt",
-      "menu": "Menu key"
+    "fullscreen": {
+      "enter": "Fullscreen",
+      "exit": "Exit fullscreen",
+      "enterHint": "Fullscreen. Where the browser allows, every key goes to the remote, Super, Ctrl+W and Esc included. Hold Esc to leave.",
+      "exitHint": "Exit fullscreen (or hold Esc)",
+      "unavailable": "Fullscreen is not available in this browser or page."
     }
   },
   "settings": {

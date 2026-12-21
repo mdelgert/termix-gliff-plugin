@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Maximize, Minimize } from "lucide-react";
 import {
   useHosts,
   usePluginApi,
@@ -33,13 +34,10 @@ import {
 } from "./launch.js";
 import { MAX_RECONNECT_ATTEMPTS } from "./player/backoff.js";
 import {
-  SUPER_KEY_CHOICES,
-  isSuperKeyChoice,
-  readSuperKeyChoice,
-  storeSuperKeyChoice,
-  superKeyCode,
-  type SuperKeyChoice,
-} from "./super-key.js";
+  forgetRetiredSettings,
+  lockKeyboard,
+  unlockKeyboard,
+} from "./fullscreen.js";
 import type { ClipboardImage } from "./player/clipboard.js";
 import { browserWebCodecs } from "./player/decoder.js";
 import {
@@ -79,14 +77,6 @@ interface Live {
   session: GliffSession;
   surface: Surface;
   input: InputController;
-}
-
-function browserStorage(): Storage | undefined {
-  try {
-    return globalThis.localStorage ?? undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function storedFlag(key: string): boolean {
@@ -136,11 +126,8 @@ export function GliffTab({ host, tab }: TabProps) {
     storedFlag(LOCAL_POINTER_KEY),
   );
   const [superOn, setSuperOn] = useState(false);
-  const [superKey, setSuperKey] = useState<SuperKeyChoice>(() =>
-    readSuperKeyChoice(browserStorage()),
-  );
-  const superKeyRef = useRef(superKey);
-  superKeyRef.current = superKey;
+  const [fullscreen, setFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [liveScreen, setLiveScreen] = useState<ScreenChoice | null>(null);
   const [captured, setCaptured] = useState(false);
   const [wasCaptured, setWasCaptured] = useState(false);
@@ -207,6 +194,38 @@ export function GliffTab({ host, tab }: TabProps) {
   }, []);
 
   useEffect(() => stop, [stop]);
+
+  // 1.2.3 dropped the Super remap: forget what 1.2.1/1.2.2 stored.
+  useEffect(() => {
+    try {
+      forgetRetiredSettings(globalThis.localStorage);
+    } catch {
+      // no storage here
+    }
+  }, []);
+
+  // Fullscreen (ours or not, entered or left by any means): lock the
+  // keyboard while this tab fills the screen, unlock otherwise.
+  useEffect(() => {
+    const root = rootRef.current;
+    const doc = root?.ownerDocument;
+    if (!root || !doc) return;
+    const sync = () => {
+      const on = doc.fullscreenElement === root;
+      setFullscreen(on);
+      if (on) void lockKeyboard();
+      else unlockKeyboard();
+      live.current?.surface.inputElement.focus({ preventScroll: true });
+    };
+    doc.addEventListener("fullscreenchange", sync);
+    return () => {
+      doc.removeEventListener("fullscreenchange", sync);
+      unlockKeyboard();
+      if (doc.fullscreenElement === root) {
+        void doc.exitFullscreen?.().catch(() => {});
+      }
+    };
+  }, []);
 
   const writeLocal = async (text: string) => {
     try {
@@ -343,7 +362,6 @@ export function GliffTab({ host, tab }: TabProps) {
       },
       onSuperLatch: setSuperOn,
     });
-    input.setSuperKey(superKeyCode(superKeyRef.current));
     input.attach();
     session.setClipboardEnabled(clipboardOnRef.current);
     live.current = { session, surface, input };
@@ -412,10 +430,27 @@ export function GliffTab({ host, tab }: TabProps) {
     current.input.setSuperLatch(!current.input.superLatched);
   };
 
-  const changeSuperKey = (value: SuperKeyChoice) => {
-    setSuperKey(value);
-    storeSuperKeyChoice(browserStorage(), value);
-    live.current?.input.setSuperKey(superKeyCode(value));
+  const focusDesktop = () =>
+    live.current?.surface.inputElement.focus({ preventScroll: true });
+
+  const toggleFullscreen = async () => {
+    const root = rootRef.current;
+    const doc = root?.ownerDocument;
+    if (!root || !doc) return;
+    try {
+      if (doc.fullscreenElement === root) {
+        await doc.exitFullscreen();
+      } else {
+        if (typeof root.requestFullscreen !== "function") {
+          throw new Error("no fullscreen");
+        }
+        await root.requestFullscreen();
+        setLaunchError(null);
+      }
+    } catch {
+      setLaunchError(t("session.fullscreen.unavailable"));
+    }
+    focusDesktop();
   };
 
   const toggleClipboard = (value: boolean) => {
@@ -461,7 +496,10 @@ export function GliffTab({ host, tab }: TabProps) {
       : t("session.keyboard.remote");
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-3">
+    <div
+      ref={rootRef}
+      className="flex h-full min-h-0 flex-col gap-2 overflow-hidden bg-background p-3"
+    >
       <div className="flex flex-wrap items-end gap-2">
         <h2 className="mr-auto self-center text-base font-semibold">
           {host ? `${t("tab.heading")}: ${host.name}` : t("tab.heading")}
@@ -506,6 +544,23 @@ export function GliffTab({ host, tab }: TabProps) {
           onClick={toggleSuper}
         >
           {t("session.super.label")}
+        </Button>
+        <Button
+          variant={fullscreen ? "default" : "outline"}
+          size="icon-sm"
+          aria-pressed={fullscreen}
+          aria-label={t(
+            fullscreen ? "session.fullscreen.exit" : "session.fullscreen.enter",
+          )}
+          title={t(
+            fullscreen
+              ? "session.fullscreen.exitHint"
+              : "session.fullscreen.enterHint",
+          )}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void toggleFullscreen()}
+        >
+          {fullscreen ? <Minimize /> : <Maximize />}
         </Button>
         <Button
           variant="outline"
@@ -639,19 +694,6 @@ export function GliffTab({ host, tab }: TabProps) {
             <h3 className="text-xs font-semibold text-muted-foreground">
               {t("session.options.liveGroup")}
             </h3>
-            <SelectField
-              className="max-w-xs"
-              label={t("session.superKey.label")}
-              hint={t("session.superKey.hint")}
-              value={superKey}
-              onChange={(value) => {
-                if (isSuperKeyChoice(value)) changeSuperKey(value);
-              }}
-              options={SUPER_KEY_CHOICES.map((choice) => ({
-                value: choice,
-                label: t(`session.superKey.${choice}`),
-              }))}
-            />
             {plannedHeadless && (
               <SwitchRow
                 label={t("session.pointer.toggle")}

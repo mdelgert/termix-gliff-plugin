@@ -7,8 +7,10 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.2.2: stable.** 1.2.2 lets you choose which key sends Super (Right Ctrl, Right Alt or the Menu key). 1.2.1
-added a toolbar **Super** button and a Super remap option (for desktops, like
+**1.2.3: stable.** 1.2.3 makes the toolbar **Super** button one-shot (click, then press a key), adds a
+**Fullscreen** button that sends every key to the remote where the browser allows (Keyboard Lock), and removes
+the Super remap. 1.2.1
+added a toolbar **Super** button (for desktops, like
 Hyprland, that keep the real Super key), and lets you change screen and keyboard while connected (the tab
 reconnects on its own). 1.2.0 added screen modes (a private headless screen or a chosen monitor, per host or per
 session), 4:4:4 colour (Dual420) where the browser can show it, pictures on the clipboard, non-US keyboard

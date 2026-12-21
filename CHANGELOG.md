@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.2.3
+
+Clean-up polish after testing on a real Omarchy desktop: no keys in Options that the browser or the desktop
+also use, a one-shot Super button, and fullscreen that sends every key to the remote. No new capabilities.
+
+### Added
+
+- A **Fullscreen** button (icon) in the session toolbar. The whole gliff tab fills the screen, toolbar
+  included, so Super and Exit fullscreen stay at hand; a headless screen resizes to it and back. Where the
+  browser has Keyboard Lock (Chromium), every key goes to the remote while fullscreen, Super, Ctrl+W and Esc
+  included; hold Esc to leave. Without it, or if the page may not lock the keyboard, fullscreen still works;
+  if the page may not go fullscreen at all, the tab says so
+
+### Changed
+
+- The toolbar **Super** button is one-shot: click it, then press a key, and the remote gets Super + that key;
+  Super lets go right after the key. Shift, Ctrl, Alt and Super pressed in between keep it armed, so Super +
+  Shift + 2 works. Click again to cancel. It still lets go on disconnect, blur, Shift+Escape or clicking
+  outside the desktop
+
+### Removed
+
+- **Send Super with** (Right Ctrl, Right Alt or Menu key as Super): those keys clash with browser shortcuts
+  (Ctrl+W closes the tab) and desktop bindings. Right Ctrl, Right Alt and Menu are themselves again, and the
+  stored choice is cleared. Use the Super button, or Fullscreen for real Super
+
 ## 1.2.2
 
 Choose which key sends Super. No new capabilities.

@@ -332,19 +332,111 @@ describe("wheel", () => {
 
 const keys = () => calls.filter((c) => c[0] === "key");
 const KEY_LEFTALT = 56;
+const KEY_LEFTSHIFT = 42;
 const KEY_RIGHTALT = 100;
+const KEY_RIGHTCTRL = 97;
 const KEY_ENTER = 28;
+const KEY_SPACE = 57;
+const KEY_W = 17;
+const KEY_2 = 3;
 
-describe("Super latch (toolbar button)", () => {
-  it("holds remote Super until clicked again", () => {
+describe("one-shot Super (toolbar button)", () => {
+  /** Press and release one key on the focused desktop. */
+  const tap = (code: string) => {
+    key("keydown", code);
+    key("keyup", code);
+  };
+
+  it("holds remote Super at once and lets go after Super + W", () => {
+    el.focus();
     input.setSuperLatch(true);
     expect(input.superLatched).toBe(true);
     expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
-    // A second "on" is not a second press.
+    key("keydown", "KeyW");
+    // Not before the key is released.
+    expect(input.superLatched).toBe(true);
+    key("keyup", "KeyW");
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_W, true],
+      ["key", KEY_W, false],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+    expect(input.superLatched).toBe(false);
+    expect(latches).toEqual([true, false]);
+    // The next key goes alone.
+    tap("Enter");
+    expect(keys().slice(4)).toEqual([
+      ["key", KEY_ENTER, true],
+      ["key", KEY_ENTER, false],
+    ]);
+  });
+
+  it("keeps Super through modifiers: Super + Shift + 2", () => {
+    el.focus();
+    input.setSuperLatch(true);
+    key("keydown", "ShiftLeft");
+    key("keydown", "Digit2");
+    key("keyup", "Digit2");
+    key("keyup", "ShiftLeft");
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTSHIFT, true],
+      ["key", KEY_2, true],
+      ["key", KEY_2, false],
+      ["key", KEY_LEFTMETA, false],
+      ["key", KEY_LEFTSHIFT, false],
+    ]);
+    expect(input.superLatched).toBe(false);
+  });
+
+  it("does not use Super up on a modifier tapped alone", () => {
+    el.focus();
+    input.setSuperLatch(true);
+    tap("AltLeft");
+    tap("ControlRight");
+    tap("ShiftRight");
+    expect(input.superLatched).toBe(true);
+    // Super + Alt + Space.
+    key("keydown", "AltRight");
+    key("keydown", "Space");
+    key("keyup", "Space");
+    expect(input.superLatched).toBe(false);
+    key("keyup", "AltRight");
+    expect(keys().slice(-4)).toEqual([
+      ["key", KEY_SPACE, true],
+      ["key", KEY_SPACE, false],
+      ["key", KEY_LEFTMETA, false],
+      ["key", KEY_RIGHTALT, false],
+    ]);
+    expect(keys()).toContainEqual(["key", KEY_LEFTALT, true]);
+    expect(keys()).toContainEqual(["key", KEY_RIGHTCTRL, false]);
+  });
+
+  it("waits for the first key while a second one comes and goes", () => {
+    el.focus();
+    input.setSuperLatch(true);
+    key("keydown", "KeyW");
+    tap("Enter");
+    expect(input.superLatched).toBe(true);
+    key("keyup", "KeyW");
+    expect(input.superLatched).toBe(false);
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+  });
+
+  it("is not used up by a key already held when it was armed", () => {
+    el.focus();
+    key("keydown", "KeyW");
+    input.setSuperLatch(true);
+    key("keyup", "KeyW");
+    expect(input.superLatched).toBe(true);
+  });
+
+  it("cancels on a second click, letting go at once", () => {
+    input.setSuperLatch(true);
     input.setSuperLatch(true);
     expect(keys()).toHaveLength(1);
     input.setSuperLatch(false);
-    expect(input.superLatched).toBe(false);
     expect(keys()).toEqual([
       ["key", KEY_LEFTMETA, true],
       ["key", KEY_LEFTMETA, false],
@@ -352,18 +444,13 @@ describe("Super latch (toolbar button)", () => {
     input.setSuperLatch(false);
     expect(keys()).toHaveLength(2);
     expect(latches).toEqual([true, false]);
-  });
-
-  it("combines with the next key on the desktop", () => {
-    input.setSuperLatch(true);
+    // Re-armed afresh: a key pressed during the old arming is forgotten.
     el.focus();
-    key("keydown", "Enter");
-    key("keyup", "Enter");
-    expect(keys()).toEqual([
-      ["key", KEY_LEFTMETA, true],
-      ["key", KEY_ENTER, true],
-      ["key", KEY_ENTER, false],
-    ]);
+    input.setSuperLatch(true);
+    key("keydown", "KeyW");
+    input.setSuperLatch(false);
+    input.setSuperLatch(true);
+    key("keyup", "KeyW");
     expect(input.superLatched).toBe(true);
   });
 
@@ -372,26 +459,27 @@ describe("Super latch (toolbar button)", () => {
     key("keydown", "MetaLeft");
     input.setSuperLatch(true);
     expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
-    // Letting go of the physical key keeps the latch's hold.
+    // Physical Super is a modifier: it does not use the one-shot up.
     key("keyup", "MetaLeft");
     expect(keys()).toHaveLength(1);
-    input.setSuperLatch(false);
+    expect(input.superLatched).toBe(true);
+    tap("KeyW");
     expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
 
-    // The other way round: the latch goes first, the key still holds.
+    // Physical Super still held when the one-shot ends: Super stays down.
     calls = [];
     input.setSuperLatch(true);
     key("keydown", "MetaLeft");
-    input.setSuperLatch(false);
-    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
-    key("keyup", "MetaLeft");
-    expect(keys()).toEqual([
+    tap("KeyW");
+    expect(input.superLatched).toBe(false);
+    expect(keys().filter((k) => k[1] === KEY_LEFTMETA)).toEqual([
       ["key", KEY_LEFTMETA, true],
-      ["key", KEY_LEFTMETA, false],
     ]);
+    key("keyup", "MetaLeft");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
   });
 
-  it("is let go on window blur, canvas blur and detach", () => {
+  it("is let go on window blur, canvas blur, Shift+Escape and detach", () => {
     input.setSuperLatch(true);
     window.dispatchEvent(new Event("blur"));
     expect(input.superLatched).toBe(false);
@@ -402,7 +490,11 @@ describe("Super latch (toolbar button)", () => {
     input.setSuperLatch(true);
     el.blur();
     expect(input.superLatched).toBe(false);
-    expect(latches).toEqual([true, false, true, false]);
+
+    el.focus();
+    input.setSuperLatch(true);
+    key("keydown", "Escape", { shiftKey: true });
+    expect(input.superLatched).toBe(false);
 
     input.setSuperLatch(true);
     input.releaseAll();
@@ -417,7 +509,7 @@ describe("Super latch (toolbar button)", () => {
     expect(downs).toBe(ups);
   });
 
-  it("does not report a latch that was never on", () => {
+  it("does not report a one-shot that was never armed", () => {
     el.focus();
     key("keydown", "KeyA");
     window.dispatchEvent(new Event("blur"));
@@ -425,20 +517,14 @@ describe("Super latch (toolbar button)", () => {
   });
 });
 
-const KEY_RIGHTCTRL = 97;
-const KEY_COMPOSE = 127;
-
-describe("a key that sends Super", () => {
-  const cases = [
-    { code: "ControlRight", native: KEY_RIGHTCTRL },
-    { code: "AltRight", native: KEY_RIGHTALT },
-    { code: "ContextMenu", native: KEY_COMPOSE },
-  ];
-
-  it("sends nothing remapped while off", () => {
-    expect(input.superKeyCode).toBeNull();
+describe("no Super remap (removed in 1.2.3)", () => {
+  it("sends Right Ctrl, Right Alt and Menu as themselves", () => {
     el.focus();
-    for (const { code, native } of cases) {
+    for (const [code, native] of [
+      ["ControlRight", KEY_RIGHTCTRL],
+      ["AltRight", KEY_RIGHTALT],
+      ["ContextMenu", 127],
+    ] as const) {
       key("keydown", code);
       key("keyup", code);
       expect(keys().slice(-2)).toEqual([
@@ -446,133 +532,6 @@ describe("a key that sends Super", () => {
         ["key", native, false],
       ]);
     }
-  });
-
-  for (const { code } of cases) {
-    it(`sends Super for ${code}, keeping it from the browser`, () => {
-      input.setSuperKey(code);
-      expect(input.superKeyCode).toBe(code);
-      el.focus();
-      const down = key("keydown", code);
-      expect(down.defaultPrevented).toBe(true);
-      const repeat = key("keydown", code, { repeat: true });
-      expect(repeat.defaultPrevented).toBe(true);
-      const up = key("keyup", code);
-      expect(up.defaultPrevented).toBe(true);
-      expect(keys()).toEqual([
-        ["key", KEY_LEFTMETA, true],
-        ["key", KEY_LEFTMETA, false],
-      ]);
-    });
-  }
-
-  it("leaves the other keys alone", () => {
-    input.setSuperKey("ControlRight");
-    el.focus();
-    key("keydown", "AltRight");
-    key("keydown", "ControlLeft");
-    key("keydown", "AltLeft");
-    expect(keys()).toEqual([
-      ["key", KEY_RIGHTALT, true],
-      ["key", 29, true],
-      ["key", KEY_LEFTALT, true],
-    ]);
-  });
-
-  it("shares remote Super with the physical key and the latch", () => {
-    input.setSuperKey("ControlRight");
-    el.focus();
-    key("keydown", "ControlRight");
-    key("keydown", "MetaLeft");
-    input.setSuperLatch(true);
-    key("keyup", "ControlRight");
-    key("keyup", "MetaLeft");
-    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
-    input.setSuperLatch(false);
-    expect(keys()).toEqual([
-      ["key", KEY_LEFTMETA, true],
-      ["key", KEY_LEFTMETA, false],
-    ]);
-  });
-
-  it("lets go when switched off while the key is held", () => {
-    input.setSuperKey("ControlRight");
-    el.focus();
-    key("keydown", "ControlRight");
-    input.setSuperKey(null);
-    expect(keys()).toEqual([
-      ["key", KEY_LEFTMETA, true],
-      ["key", KEY_LEFTMETA, false],
-    ]);
-    // The late release sends nothing more; the next press is Right Ctrl.
-    key("keyup", "ControlRight");
-    expect(keys()).toHaveLength(2);
-    key("keydown", "ControlRight");
-    key("keyup", "ControlRight");
-    expect(keys().slice(2)).toEqual([
-      ["key", KEY_RIGHTCTRL, true],
-      ["key", KEY_RIGHTCTRL, false],
-    ]);
-  });
-
-  it("lets go when the key is chosen while held as itself", () => {
-    el.focus();
-    key("keydown", "ControlRight");
-    input.setSuperKey("ControlRight");
-    key("keyup", "ControlRight");
-    expect(keys()).toEqual([
-      ["key", KEY_RIGHTCTRL, true],
-      ["key", KEY_RIGHTCTRL, false],
-    ]);
-  });
-
-  it("lets go when switching from one remapped key to another while held", () => {
-    input.setSuperKey("AltRight");
-    el.focus();
-    key("keydown", "AltRight");
-    key("keydown", "ControlRight");
-    input.setSuperKey("ControlRight");
-    // Right Alt's Super and Right Ctrl's own press are both let go.
-    expect(keys()).toEqual([
-      ["key", KEY_LEFTMETA, true],
-      ["key", KEY_RIGHTCTRL, true],
-      ["key", KEY_LEFTMETA, false],
-      ["key", KEY_RIGHTCTRL, false],
-    ]);
-    key("keyup", "AltRight");
-    key("keyup", "ControlRight");
-    expect(keys()).toHaveLength(4);
-    key("keydown", "ControlRight");
-    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, true]);
-    key("keydown", "AltRight");
-    expect(keys().at(-1)).toEqual(["key", KEY_RIGHTALT, true]);
-  });
-
-  it("keeps the latch when the remap changes", () => {
-    input.setSuperKey("AltRight");
-    input.setSuperLatch(true);
-    el.focus();
-    key("keydown", "AltRight");
-    input.setSuperKey("ContextMenu");
-    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
-    expect(input.superLatched).toBe(true);
-  });
-
-  it("lets go of a remapped key on window blur", () => {
-    input.setSuperKey("ContextMenu");
-    el.focus();
-    key("keydown", "ContextMenu");
-    window.dispatchEvent(new Event("blur"));
-    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
-    key("keyup", "ContextMenu");
-    expect(keys()).toHaveLength(2);
-  });
-
-  it("lets go of a remapped key on detach", () => {
-    input.setSuperKey("ControlRight");
-    el.focus();
-    key("keydown", "ControlRight");
-    input.detach();
-    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+    expect("setSuperKey" in input).toBe(false);
   });
 });
