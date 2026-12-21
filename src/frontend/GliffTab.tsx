@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Maximize, Minimize } from "lucide-react";
 import {
   useHosts,
   usePluginApi,
@@ -33,11 +32,7 @@ import {
   type ScreenPick,
 } from "./launch.js";
 import { MAX_RECONNECT_ATTEMPTS } from "./player/backoff.js";
-import {
-  forgetRetiredSettings,
-  lockKeyboard,
-  unlockKeyboard,
-} from "./fullscreen.js";
+import { forgetRetiredSettings } from "./retired-settings.js";
 import type { ClipboardImage } from "./player/clipboard.js";
 import { browserWebCodecs } from "./player/decoder.js";
 import {
@@ -126,8 +121,6 @@ export function GliffTab({ host, tab }: TabProps) {
     storedFlag(LOCAL_POINTER_KEY),
   );
   const [superOn, setSuperOn] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   const [liveScreen, setLiveScreen] = useState<ScreenChoice | null>(null);
   const [captured, setCaptured] = useState(false);
   const [wasCaptured, setWasCaptured] = useState(false);
@@ -202,29 +195,6 @@ export function GliffTab({ host, tab }: TabProps) {
     } catch {
       // no storage here
     }
-  }, []);
-
-  // Fullscreen (ours or not, entered or left by any means): lock the
-  // keyboard while this tab fills the screen, unlock otherwise.
-  useEffect(() => {
-    const root = rootRef.current;
-    const doc = root?.ownerDocument;
-    if (!root || !doc) return;
-    const sync = () => {
-      const on = doc.fullscreenElement === root;
-      setFullscreen(on);
-      if (on) void lockKeyboard();
-      else unlockKeyboard();
-      live.current?.surface.inputElement.focus({ preventScroll: true });
-    };
-    doc.addEventListener("fullscreenchange", sync);
-    return () => {
-      doc.removeEventListener("fullscreenchange", sync);
-      unlockKeyboard();
-      if (doc.fullscreenElement === root) {
-        void doc.exitFullscreen?.().catch(() => {});
-      }
-    };
   }, []);
 
   const writeLocal = async (text: string) => {
@@ -430,29 +400,6 @@ export function GliffTab({ host, tab }: TabProps) {
     current.input.setSuperLatch(!current.input.superLatched);
   };
 
-  const focusDesktop = () =>
-    live.current?.surface.inputElement.focus({ preventScroll: true });
-
-  const toggleFullscreen = async () => {
-    const root = rootRef.current;
-    const doc = root?.ownerDocument;
-    if (!root || !doc) return;
-    try {
-      if (doc.fullscreenElement === root) {
-        await doc.exitFullscreen();
-      } else {
-        if (typeof root.requestFullscreen !== "function") {
-          throw new Error("no fullscreen");
-        }
-        await root.requestFullscreen();
-        setLaunchError(null);
-      }
-    } catch {
-      setLaunchError(t("session.fullscreen.unavailable"));
-    }
-    focusDesktop();
-  };
-
   const toggleClipboard = (value: boolean) => {
     setClipboardOn(value);
     live.current?.session.setClipboardEnabled(value);
@@ -496,10 +443,7 @@ export function GliffTab({ host, tab }: TabProps) {
       : t("session.keyboard.remote");
 
   return (
-    <div
-      ref={rootRef}
-      className="flex h-full min-h-0 flex-col gap-2 overflow-hidden bg-background p-3"
-    >
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-3">
       <div className="flex flex-wrap items-end gap-2">
         <h2 className="mr-auto self-center text-base font-semibold">
           {host ? `${t("tab.heading")}: ${host.name}` : t("tab.heading")}
@@ -544,23 +488,6 @@ export function GliffTab({ host, tab }: TabProps) {
           onClick={toggleSuper}
         >
           {t("session.super.label")}
-        </Button>
-        <Button
-          variant={fullscreen ? "default" : "outline"}
-          size="icon-sm"
-          aria-pressed={fullscreen}
-          aria-label={t(
-            fullscreen ? "session.fullscreen.exit" : "session.fullscreen.enter",
-          )}
-          title={t(
-            fullscreen
-              ? "session.fullscreen.exitHint"
-              : "session.fullscreen.enterHint",
-          )}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => void toggleFullscreen()}
-        >
-          {fullscreen ? <Minimize /> : <Maximize />}
         </Button>
         <Button
           variant="outline"

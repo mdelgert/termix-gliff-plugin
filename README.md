@@ -7,9 +7,8 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.2.3: stable.** 1.2.3 makes the toolbar **Super** button one-shot (click, then press a key), adds a
-**Fullscreen** button that sends every key to the remote where the browser allows (Keyboard Lock), and removes
-the Super remap. 1.2.1
+**1.2.4: stable.** 1.2.4 removes the Fullscreen button (Termix's plugin frame may not go fullscreen). 1.2.3
+made the toolbar **Super** button one-shot (click, then press a key) and removed the Super remap. 1.2.1
 added a toolbar **Super** button (for desktops, like
 Hyprland, that keep the real Super key), and lets you change screen and keyboard while connected (the tab
 reconnects on its own). 1.2.0 added screen modes (a private headless screen or a chosen monitor, per host or per

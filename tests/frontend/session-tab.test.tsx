@@ -8,13 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   renderWithApp,
   type RenderedPluginApp,
@@ -781,137 +775,13 @@ describe("session tab: Super remap removed", () => {
   });
 });
 
-describe("session tab: fullscreen", () => {
-  let fullscreenElement: Element | null;
-  let lock: ReturnType<typeof vi.fn>;
-  let unlock: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fullscreenElement = null;
-    Object.defineProperty(document, "fullscreenElement", {
-      configurable: true,
-      get: () => fullscreenElement,
-    });
-    document.exitFullscreen = vi.fn(async () => {
-      fullscreenElement = null;
-      document.dispatchEvent(new Event("fullscreenchange"));
-    });
-    HTMLElement.prototype.requestFullscreen = vi.fn(async function (
-      this: HTMLElement,
-    ) {
-      fullscreenElement = this;
-      document.dispatchEvent(new Event("fullscreenchange"));
-    });
-    lock = vi.fn(async () => {});
-    unlock = vi.fn();
-    Object.defineProperty(navigator, "keyboard", {
-      configurable: true,
-      value: { lock, unlock },
-    });
-  });
-
-  afterEach(() => {
-    delete (document as { fullscreenElement?: unknown }).fullscreenElement;
-    delete (HTMLElement.prototype as { requestFullscreen?: unknown })
-      .requestFullscreen;
-    delete (document as { exitFullscreen?: unknown }).exitFullscreen;
-    delete (navigator as { keyboard?: unknown }).keyboard;
-  });
-
-  const fullscreenButton = () =>
-    screen.getByRole("button", {
-      name: new RegExp(
-        `^(${locales.session.fullscreen.enter}|${locales.session.fullscreen.exit})$`,
-      ),
-    }) as HTMLButtonElement;
-
-  it("fills the screen with the whole tab, locks the keyboard and comes back", async () => {
+describe("session tab: no fullscreen (removed in 1.2.4)", () => {
+  it("has no fullscreen button: the plugin frame may not go fullscreen", async () => {
     await connectAndStream();
-    const button = fullscreenButton();
-    expect(button.getAttribute("aria-label")).toBe(
-      locales.session.fullscreen.enter,
-    );
-    expect(button.title).toBe(locales.session.fullscreen.enterHint);
-    expect(fireEvent.mouseDown(button)).toBe(false);
-    fireEvent.click(button);
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
-    );
-    // The tab (toolbar included) is what fills the screen.
-    expect(fullscreenElement).toBe(
-      screen.getByTestId("gliff-video-area").closest(".bg-background"),
-    );
-    expect(fullscreenElement!.contains(superButton())).toBe(true);
-    expect(lock).toHaveBeenCalledTimes(1);
-    expect(lock.mock.calls[0]).toEqual([]); // every key, Escape included
-    expect(document.activeElement).toBe(canvas());
-    expect(fullscreenButton().getAttribute("aria-label")).toBe(
-      locales.session.fullscreen.exit,
-    );
-
-    fireEvent.click(fullscreenButton());
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
-    );
-    expect(unlock).toHaveBeenCalled();
-    expect(document.activeElement).toBe(canvas());
-  });
-
-  it("unlocks when fullscreen ends some other way (hold Esc)", async () => {
-    await connectAndStream();
-    fireEvent.click(fullscreenButton());
-    await waitFor(() => expect(lock).toHaveBeenCalled());
-    unlock.mockClear();
-    fullscreenElement = null;
-    document.dispatchEvent(new Event("fullscreenchange"));
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
-    );
-    expect(unlock).toHaveBeenCalled();
-  });
-
-  it("still goes fullscreen when keyboard lock is refused or missing", async () => {
-    lock.mockRejectedValue(new Error("NotAllowedError: permissions policy"));
-    await connectAndStream();
-    fireEvent.click(fullscreenButton());
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
-    );
+    expect(screen.queryByRole("button", { name: /fullscreen/i })).toBeNull();
+    // Toolbar: Check host, Super, Options, Disconnect.
+    expect(superButton().disabled).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(fullscreenButton());
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false"),
-    );
-
-    delete (navigator as { keyboard?: unknown }).keyboard;
-    fireEvent.click(fullscreenButton());
-    await waitFor(() =>
-      expect(fullscreenButton().getAttribute("aria-pressed")).toBe("true"),
-    );
-  });
-
-  it("says so when the page may not go fullscreen", async () => {
-    HTMLElement.prototype.requestFullscreen = vi.fn(async () => {
-      throw new TypeError("Disallowed by permissions policy");
-    });
-    await connectAndStream();
-    fireEvent.click(fullscreenButton());
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      locales.session.fullscreen.unavailable,
-    );
-    expect(fullscreenButton().getAttribute("aria-pressed")).toBe("false");
-    expect(lock).not.toHaveBeenCalled();
-    expect(sockets).toHaveLength(1);
-  });
-
-  it("unlocks and leaves fullscreen when the tab closes", async () => {
-    await connectAndStream();
-    fireEvent.click(fullscreenButton());
-    await waitFor(() => expect(lock).toHaveBeenCalled());
-    unlock.mockClear();
-    cleanup(); // unmounts the tab
-    expect(unlock).toHaveBeenCalled();
-    expect(document.exitFullscreen).toHaveBeenCalled();
   });
 });
 

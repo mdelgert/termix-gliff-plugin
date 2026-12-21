@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.4
+
+No new capabilities.
+
+### Removed
+
+- The **Fullscreen** button and its keyboard lock. Termix runs plugins in a sandboxed frame that may not go
+  fullscreen, so the button could only show "Fullscreen is not available". Use the one-shot **Super** button to
+  send Super. Everything else from 1.2.3 is unchanged
+
 ## 1.2.3
 
 Clean-up polish after testing on a real Omarchy desktop: no keys in Options that the browser or the desktop

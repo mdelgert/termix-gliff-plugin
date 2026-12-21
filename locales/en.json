@@ -138,13 +138,6 @@
       "label": "Super",
       "hint": "Click once, then press a key to send Super + key (e.g. W, Return, 1–9). Releases automatically.",
       "on": "Super is armed: press a key to send Super + key. Click again to cancel."
-    },
-    "fullscreen": {
-      "enter": "Fullscreen",
-      "exit": "Exit fullscreen",
-      "enterHint": "Fullscreen. Where the browser allows, every key goes to the remote, Super, Ctrl+W and Esc included. Hold Esc to leave.",
-      "exitHint": "Exit fullscreen (or hold Esc)",
-      "unavailable": "Fullscreen is not available in this browser or page."
     }
   },
   "settings": {
