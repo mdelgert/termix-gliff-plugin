@@ -1,0 +1,234 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Termix-SSH/Termix-Registry/main/registry-index-schema.json",
+  "registry": "mdelgert-gliff",
+  "name": "gliff Custom Registry",
+  "apiVersion": 1,
+  "publicKey": "KbGkvjgZs/LM2EjnEEdtZRMv3Xm8O1dg8cR74KYGpUA=",
+  "updatedAt": "2026-12-21T08:05:59.414Z",
+  "plugins": [
+    {
+      "id": "gliff",
+      "name": "gliff",
+      "description": "gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI: H.264 video, keyboard and mouse, streamed through Termix's own SSH connection.",
+      "author": "Matthew Elgert",
+      "category": "Terminal",
+      "repository": "https://github.com/mdelgert/termix-gliff-plugin",
+      "icon": "Monitor",
+      "features": [
+        "Open a host's Hyprland desktop in a Termix tab: H.264 video decoded in the browser (WebCodecs), keyboard, mouse, wheel and cursor",
+        "Runs gliff-server over Termix's own SSH connection, so jump hosts, host key checks and stored logins work as set up",
+        "Check host: finds gliff-server on a host before you connect",
+        "Reconnects on its own after drops, with a stats overlay and opt-in text clipboard"
+      ],
+      "docs": "https://github.com/mdelgert/termix-gliff-plugin/tree/main/docs",
+      "contributes": [
+        "permissions",
+        "settings",
+        "tabs"
+      ],
+      "versions": [],
+      "gated": [
+        {
+          "version": "1.2.5",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.5/gliff-1.2.5.tmxplug",
+          "sha256": "0bcb8187dff2c73b8f7d81a23b86224ffa5aea81b4accb2f10bc6a1480906fa2",
+          "signature": "IFCybHrBiddqeLAXHk/jH1a0Tm861j5e9x7X00rwJhbCh97vtwQe5bsosrACxrpLghPH3Ua+jpTekzXIYmzUDQ==",
+          "size": 177698,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.5",
+          "notes": "No new capabilities.\n\n### Added\n\n- **Double-click the Super button to lock Super on.** It stays down across any number of keys (hop workspaces\n  1, 2, 3 or close several windows) until you click the button again; a lock icon and a solid, outlined button\n  show it. A single click is still one-shot Super. A lock is also released on disconnect, when the stream ends\n  or drops, when the browser window loses focus, on Shift+Escape or when you click outside the desktop. A\n  double click presses Super once (the second click turns the first click's one-shot into the lock), and a\n  double click on a locked button just releases it",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.5/gliff-1.2.5.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T08:05:25.000Z"
+        },
+        {
+          "version": "1.2.4",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.4/gliff-1.2.4.tmxplug",
+          "sha256": "ef3110a38738b274cf97ca824ea2db0fe457e4eea2074420894190ba55447ee2",
+          "signature": "uKpwOPdRJEywizM3D1TViyg+vvitzmR1UbhPrGJcelEY4Zaj7q4XHADgKH0ybJ+7x760L8h/sMFp0KxadAX7DQ==",
+          "size": 175880,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.4",
+          "notes": "No new capabilities.\n\n### Removed\n\n- The **Fullscreen** button and its keyboard lock. Termix runs plugins in a sandboxed frame that may not go\n  fullscreen, so the button could only show \"Fullscreen is not available\". Use the one-shot **Super** button to\n  send Super. Everything else from 1.2.3 is unchanged",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.4/gliff-1.2.4.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T08:01:21.000Z"
+        },
+        {
+          "version": "1.2.3",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.3/gliff-1.2.3.tmxplug",
+          "sha256": "09aa079b4bd63c9117288994f7aaf8bd32927b4681f8ce26ef382dd7df749887",
+          "signature": "RbJ87yki9/vqYSss6Be0nX5SMHxJiu7bfk6278ginVl5p5yvYUnLy+HbbojQEIMTGCC5TB/OwKkgOG7DqZuJBw==",
+          "size": 178539,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.3",
+          "notes": "Clean-up polish after testing on a real Omarchy desktop: no keys in Options that the browser or the desktop\nalso use, a one-shot Super button, and fullscreen that sends every key to the remote. No new capabilities.\n\n### Added\n\n- A **Fullscreen** button (icon) in the session toolbar. The whole gliff tab fills the screen, toolbar\n  included, so Super and Exit fullscreen stay at hand; a headless screen resizes to it and back. Where the\n  browser has Keyboard Lock (Chromium), every key goes to the remote while fullscreen, Super, Ctrl+W and Esc\n  included; hold Esc to leave. Without it, or if the page may not lock the keyboard, fullscreen still works;\n  if the page may not go fullscreen at all, the tab says so\n\n### Changed\n\n- The toolbar **Super** button is one-shot: click it, then press a key, and the remote gets Super + that key;\n  Super lets go right after the key. Shift, Ctrl, Alt and Super pressed in between keep it armed, so Super +\n  Shift + 2 works. Click again to cancel. It still lets go on disconnect, blur, Shift+Escape or clicking\n  outside the desktop\n\n### Removed\n\n- **Send Super with** (Right Ctrl, Right Alt or Menu key as Super): those keys clash with browser shortcuts\n  (Ctrl+W closes the tab) and desktop bindings. Right Ctrl, Right Alt and Menu are themselves again, and the\n  stored choice is cleared. Use the Super button, or Fullscreen for real Super",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.3/gliff-1.2.3.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T07:53:52.000Z"
+        },
+        {
+          "version": "1.2.2",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.2/gliff-1.2.2.tmxplug",
+          "sha256": "1387dcb0a5a7137bf49ee3b400fbf1f2b5750692784525766ea54f5eeefaae21",
+          "signature": "nVtqYFzB1xEPKaMfzYBcYO4Fg8BHguzbM4t7QyJhKVMMUb1UEFA7WPSZd705kQqkup2bgFFvvR+T8ag0EoEKDA==",
+          "size": 176687,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.2",
+          "notes": "Choose which key sends Super. No new capabilities.\n\n### Added\n\n- **Send Super with** in Options (under **Takes effect at once**): **Off** (default), **Right Ctrl**, **Right\n  Alt** or **Menu key**. The chosen key works as the remote's Super key and the browser never sees it; the\n  others keep their normal behaviour. It applies at once without reconnecting and is remembered in this browser\n\n### Changed\n\n- **Send Super with** replaces 1.2.1's **Right Alt sends Super** switch. A switch that was on carries over as\n  **Right Alt**; off or never set is **Off**\n- Changing the choice while the old or new key is held lets go of it, so nothing stays down on the remote",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.2/gliff-1.2.2.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T07:36:03.000Z"
+        },
+        {
+          "version": "1.2.1",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.1/gliff-1.2.1.tmxplug",
+          "sha256": "e08a1968c66f58b96e31e7916029e98ddd9ad8099491ed3d9e77545d450c2915",
+          "signature": "HmRIAvzCkyl6qV7BVgsC+gQv18q7tGOJ/z94SCPe0mT8qKFIKwbHaHJSjSL62PzzI0UkL6dCMdiEcZYcfee9Cw==",
+          "size": 174660,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.1",
+          "notes": "Polish for using Super when your own desktop keeps the Super key, and no more disconnecting to change\nsettings. No new capabilities.\n\n### Added\n\n- A **Super** button in the session toolbar, usable while the stream plays. Click it to hold Super on the remote\n  (the button turns solid and outlined), then press Return, Space, 1–9 or any key for a remote shortcut; click\n  again to let go. Focus stays on the remote desktop, so the next key goes straight there. Super is let go on\n  its own when you disconnect, when the stream ends or drops, when the browser window loses focus, or when you\n  click outside the desktop\n- **Right Alt sends Super** in Options: Right Alt works as Super on the remote, and the browser no longer sees\n  it as Alt. It takes effect at once and is remembered in this browser\n\n### Changed\n\n- Screen, Monitor name and Keyboard layout in Options stay usable while connected. Changing Screen or Keyboard\n  layout reconnects on its own with the new choice; a monitor name is applied with Enter, **Apply** or by\n  leaving the field, and only when it is valid\n- Options is split into **Screen and keyboard** (reconnects to apply) and **Takes effect at once** (Right Alt\n  sends Super, Show local pointer, stats, clipboard)\n\n### Fixed\n\n- Physical Super, Right Alt as Super and the Super button share one remote Super key: letting go of one never\n  releases the others, and the remote always ends with it up\n- Held keys are let go before Disconnect sends its goodbye, so the remote gets the releases",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.1/gliff-1.2.1.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T07:27:18.000Z"
+        },
+        {
+          "version": "1.2.0",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.0/gliff-1.2.0.tmxplug",
+          "sha256": "3f7bb8f7c0ee2d1915423fbc36d6da94b79abe9ab8a37df0a908e14ecff54da4",
+          "signature": "ZNy+15LRpYSRfN1fF0ENHsgmvSxpny7srb66YfwbleeX5CRoHMuM3rFfkZz8Ho/5b0al1h4w+bJun5TPUdU1CA==",
+          "size": 168941,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.2.0",
+          "notes": "Screen modes, a tidier player and more of upstream gliff: a private headless screen or a chosen monitor per\nhost or per session, sharper 4:4:4 colour where the browser can show it, pictures on the clipboard, and\nkeyboard layouts other than US. No new capabilities.\n\n### Added\n\n- **Screen** in a host's gliff section in Edit Host: **Auto (focused monitor)** (the default, as before),\n  **Private headless screen** (`--headless`, a screen of its own sized to the tab and resized with it) or\n  **Specific monitor** (`--output <name>`, with a **Monitor name** field). Stored values are checked again by\n  the backend before use; a bad monitor name is dropped\n- **Keyboard layout** in the host's gliff section: an XKB layout such as `de`, `fr`, `gb` or `ch(fr)`. The\n  tab sends the matching XKB keymap in its Hello, as upstream's client does, so keys type on the remote what\n  they say on your keyboard. Empty keeps the remote's own layout\n- An **Options** panel in the gliff tab (collapsed by default) to pick the screen and keyboard layout for one\n  session (Host default follows Edit Host), plus the stats and clipboard switches\n- **Show local pointer** (Options, headless screens only): on a headless screen the picture already shows the\n  remote pointer, so the local one is hidden unless this is on, as upstream's `--show-local-pointer`\n- **4:4:4 colour (Dual420)**: when the browser has WebGL2 and `VideoFrame.copyTo`, the tab asks for Dual420\n  and recombines the main and aux streams on the GPU (BT.709), so coloured text stays sharp. Without them,\n  with **Low bandwidth**, or if drawing fails, it uses 4:2:0 (a failure reconnects once asking for 4:2:0)\n- **Pictures on the clipboard**: **Send my clipboard** also offers a PNG, JPEG, WebP, GIF or BMP picture on\n  your clipboard (up to 16 MB), and **Get remote picture** fetches the remote's picture as a preview with a\n  download link (plugin frames can't put pictures on the local clipboard). Still off until you turn it on\n\n### Changed\n\n- The picture fills the tab without scrollbars: it is fitted to whole device pixels (no blurry or cut edges on\n  HiDPI screens), and size changes are debounced before the remote is asked to resize\n- The clipboard switch is now **Share clipboard**, and the stats and clipboard controls moved into Options\n- An empty remote cursor shape shows the default pointer instead of none (upstream does the same), except on a\n  headless screen\n\n### Fixed\n\n- Keys no longer stay held on the remote when the browser window loses focus\n- Typing with an input method (IME composition) no longer sends stray keys\n- Clicking the picture no longer scrolls the page to it\n- Firefox's older `OSLeft`/`OSRight` names for the Super keys are sent as Super",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.2.0/gliff-1.2.0.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T07:01:24.000Z"
+        },
+        {
+          "version": "1.1.0",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.1.0/gliff-1.1.0.tmxplug",
+          "sha256": "98cd19d6c8d6cc339d1f4da2dd66f5ce3261efb42f1a40413a95f2038cc82bfb",
+          "signature": "ygCZyAzL501KDn6hOj7Sy1ncyWyoFkZa8PctRvSOsuFIB7AvAvhKDAQvSzffnDD2MEsmn6yHU++karkDEJLrAQ==",
+          "size": 139695,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.1.0",
+          "notes": "gliff can now be set up per host. Turn it on in a host's Edit Host and the host gets a gliff button that\nconnects in one click. Hosts without it on work as before, from the host context menu and the sidebar.\nNo new capabilities.\n\n### Added\n\n- A **gliff** section in Edit Host (advanced view, with the SSH settings): **Enable gliff**, plus an optional\n  **Video encoder** (Auto, GPU or CPU, sent as `--video`) and **Low bandwidth** (`--low-bandwidth`). The\n  backend reads them for every session to that host and checks them again before use; options the browser\n  sends still win\n- A gliff button on the host row of every host with gliff on. It opens the host's gliff tab and connects at\n  once. It is a connect action with a low priority, so it never replaces the host's default connection\n- The sidebar host picker lists hosts with gliff on first, marked \"(gliff on)\"\n\n### Changed\n\n- **Open in gliff** (no row button, opens the tab without connecting) is now offered only for SSH hosts\n  without gliff on; hosts with gliff on use the new button instead. The host context menu still opens the\n  tab for any host",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.1.0/gliff-1.1.0.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T06:26:23.000Z"
+        },
+        {
+          "version": "1.0.1",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.0.1/gliff-1.0.1.tmxplug",
+          "sha256": "831b4e8d1ac576b37ced76700c3595923421568feeef586bb14bce6d0286c99d",
+          "signature": "vgvpgj9yEk8A8JueNzcVR1YgL394C8F7Z1etfX61HIsqafr7UY5qQJU+gVL1lTPOqj/F98cOxEKB7+tD3MGrCg==",
+          "size": 132637,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-gliff-plugin/releases/tag/v1.0.1",
+          "notes": "No changes to the plugin itself. This is the first release signed with this repo's own key and listed in\nits custom Termix registry, `https://raw.githubusercontent.com/mdelgert/termix-gliff-plugin/registry/index.json`\n(key fingerprint `656af649afc42603`). See the README's \"Install from Custom Registry\".\n\n### Added\n\n- Releases are signed with the repo's own Ed25519 key, published as a `.tmxplug.sig` asset next to the\n  `.tmxplug`\n- The Release workflow rebuilds the custom registry index (`index.json` on the `registry` branch) after\n  every release, listing each signed release with its sha256, signature, size and capabilities",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-gliff-plugin/releases/download/v1.0.1/gliff-1.0.1.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T05:50:07.000Z"
+        }
+      ]
+    }
+  ]
+}
