@@ -2,7 +2,7 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 1.2.0 adds screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+Version 1.2.1 adds a **Super** button and **Right Alt sends Super** (below), and lets you change screen and keyboard while connected. 1.2.0 added screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
 
 Not tested against a live host yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, the first connection to a host whose key Termix has not trusted, and the 1.2.0 additions (headless screen, 4:4:4 colour, picture clipboard, keyboard layouts). They follow upstream gliff's own client and are covered by tests.
 
@@ -46,11 +46,21 @@ These choices apply to every session to that host while gliff is on for it, wher
 5. Click the picture to send your keyboard and mouse to the remote. Press **Shift+Escape** to release the keyboard. Switching to another window also lets go of any held keys.
 6. Click **Disconnect** when you are done. The remote session ends cleanly.
 
-Before **Connect**, **Options** lets you pick for this session:
+**Options** has two groups. **Screen and keyboard** applies to this session; change it before Connect, or while connected and the tab reconnects on its own with the new choice:
 
 - **Screen**: Host default (what Edit Host says), the focused monitor, a private headless screen, or a specific monitor by name. A monitor name that is not valid is refused before connecting.
 - **Keyboard layout**: Host default, the remote's own layout, or one of the common layouts listed.
+  For **Specific monitor**, type the name and press Enter, click **Apply** or leave the field; nothing reconnects while you type or for a name that is not valid.
+
+**Takes effect at once** (no reconnect):
+
+- **Right Alt sends Super**: Right Alt works as the remote's Super key, and the browser no longer treats it as Alt. Remembered in this browser.
 - **Show local pointer** (headless screen only): a headless screen draws the remote pointer into the picture, so your own pointer is hidden over it. Turn this on to see both.
+- **Stream statistics** and **Share clipboard** (see Extras).
+
+### Super key
+
+If your own desktop keeps the Super key (Hyprland, GNOME and others grab it before the browser sees it), use the **Super** button in the toolbar while the stream plays. Click it and it turns solid: Super is now held on the remote. Press the key for your shortcut (Return, Space, 1–9, Q...) straight away; focus stays on the remote desktop. Click **Super** again to let go. It also lets go on its own when you disconnect, when the stream ends or drops, when the browser window loses focus, or when you click outside the desktop, so Super never stays stuck. Or turn on **Right Alt sends Super** and hold Right Alt as you would Super. Both work together with a physical Super key: the remote gets one press and one release.
 
 Keys are sent by position (evdev key codes). Which character they type depends on the keymap: with a keyboard layout chosen, the tab sends gliff-server an XKB keymap for it (`pc+<layout>+inet(evdev)`, compiled on the host from its own XKB data, as upstream gliff's client does), so keys type what your keyboard says. With none, the remote's own layout decides. Caps Lock and Num Lock follow yours.
 

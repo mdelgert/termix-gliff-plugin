@@ -78,7 +78,7 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (1.2.0): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+- What it does (1.2.1): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
   menu (host-bound) or the rail (host picker). Per host: `contributes.settings.host` (enableKey
   `enableGliff`, fields `video` auto/gpu/cpu and `lowBandwidth`; keys and parsing in
   `src/shared/gliff/host-settings.ts`). Hosts with it on get the `gliff-connect` host action (kind `connect`,
@@ -96,7 +96,13 @@ aren't obvious from the code, and anything that has bitten you before.
   shader; any render failure calls `GliffSession.fallBackToSingle420()` (reconnect once with Single420).
   Clipboard pictures: local→remote via `navigator.clipboard.read()` (`src/frontend/clipboard-local.ts`),
   remote→local only as a download (frames can't write pictures to the clipboard). Headless hides the local
-  pointer unless "Show local pointer" (localStorage `gliff.showLocalPointer`). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
+  pointer unless "Show local pointer" (localStorage `gliff.showLocalPointer`). 1.2.1: `InputController`
+  holds remote keys by source (a `KeyboardEvent.code` or the toolbar latch) with a count per evdev key, so
+  physical Super, Right Alt remapped to Super (`setRightAltSuper`, localStorage `gliff.rightAltSuper`) and the
+  toolbar Super latch (`setSuperLatch`) share KEY_LEFTMETA; `releaseAll` (window/canvas blur, detach, leaving
+  `streaming`, Disconnect) also drops the latch. The Super button keeps focus on the canvas
+  (`onMouseDown` preventDefault + refocus). Screen/keyboard changes while active call `applyLive`, which
+  reconnects only when the planned options/keymap differ from the running session's (`launchKey`). **Check host** calls `GET /plugin-api/gliff/hosts/:hostId/server`
   (fixed command `command -v gliff-server && gliff-server --version`, `src/backend/server-check.ts`).
   **Connect** opens `WS /plugin-ws/gliff/session` (`src/backend/session.ts`), which runs
   `exec 'gliff-server' '--stdio' <allow-listed flags>` with no PTY and relays whole gliff frames; the

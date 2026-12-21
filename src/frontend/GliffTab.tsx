@@ -28,6 +28,7 @@ import {
   KEYBOARD_LAYOUTS,
   planLaunch,
   type KeyboardPick,
+  type LaunchChoices,
   type ScreenPick,
 } from "./launch.js";
 import { MAX_RECONNECT_ATTEMPTS } from "./player/backoff.js";
@@ -57,6 +58,9 @@ const MAX_STREAM = { width: 7680, height: 4320 };
 
 /** localStorage key of the "Show local pointer" choice. */
 const LOCAL_POINTER_KEY = "gliff.showLocalPointer";
+
+/** localStorage key of the "Right Alt sends Super" choice. */
+const RIGHT_ALT_SUPER_KEY = "gliff.rightAltSuper";
 
 const ACTIVE: ReadonlySet<SessionState["phase"]> = new Set([
   "connecting",
@@ -118,6 +122,12 @@ export function GliffTab({ host, tab }: TabProps) {
   const [showLocalPointer, setShowLocalPointer] = useState(() =>
     storedFlag(LOCAL_POINTER_KEY),
   );
+  const [superOn, setSuperOn] = useState(false);
+  const [rightAltSuper, setRightAltSuper] = useState(() =>
+    storedFlag(RIGHT_ALT_SUPER_KEY),
+  );
+  const rightAltSuperRef = useRef(rightAltSuper);
+  rightAltSuperRef.current = rightAltSuper;
   const [liveScreen, setLiveScreen] = useState<ScreenChoice | null>(null);
   const [captured, setCaptured] = useState(false);
   const [wasCaptured, setWasCaptured] = useState(false);
@@ -177,8 +187,9 @@ export function GliffTab({ host, tab }: TabProps) {
     const current = live.current;
     live.current = null;
     if (!current) return;
-    current.session.disconnect();
+    // Key releases first, while the session can still send them.
     current.input.detach();
+    current.session.disconnect();
     current.surface.dispose();
   }, []);
 
@@ -206,7 +217,16 @@ export function GliffTab({ host, tab }: TabProps) {
     setClipboardMsg("session.clipboard.imageReceived");
   };
 
-  const connect = () => {
+  /** The screen options and keymap the running session was started with. */
+  const applied = useRef<string | null>(null);
+
+  const connect = (
+    choices: LaunchChoices = {
+      screen: screenPick,
+      outputName,
+      keyboard: keyboardPick,
+    },
+  ) => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     const overlay = overlayRef.current;
@@ -220,16 +240,14 @@ export function GliffTab({ host, tab }: TabProps) {
     ) {
       return;
     }
-    const plan = planLaunch(
-      { screen: screenPick, outputName, keyboard: keyboardPick },
-      hostSettings,
-    );
+    const plan = planLaunch(choices, hostSettings);
     if (!plan.ok) {
       setLaunchError(t("tab.badOutput"));
       setShowOptions(true);
       return;
     }
     stop();
+    applied.current = launchKey(plan.options, plan.keymap);
     setLaunchError(null);
     setMessage(null);
     setStats(null);
@@ -238,10 +256,13 @@ export function GliffTab({ host, tab }: TabProps) {
     setRemoteText(false);
     setRemoteImageOffered(false);
     setClipboardMsg(null);
+    setSuperOn(false);
     setLiveScreen(plan.screen);
     pendingText.current = null;
 
     let session: GliffSession;
+    let input: InputController | null = null;
+    let streaming = false;
     const surface = new Surface(
       { container, canvas, overlay },
       {
@@ -273,6 +294,10 @@ export function GliffTab({ host, tab }: TabProps) {
       },
       {
         state: (next) => {
+          // Leaving the stream (ended, dropped, reconnecting): let go of
+          // every held key, the Super latch included, so nothing sticks.
+          if (streaming && next.phase !== "streaming") input?.releaseAll();
+          streaming = next.phase === "streaming";
           setState(next);
           if (
             next.phase === "error" ||
@@ -294,7 +319,7 @@ export function GliffTab({ host, tab }: TabProps) {
         reconnecting: setRetry,
       },
     );
-    const input = new InputController({
+    input = new InputController({
       element: surface.inputElement,
       sink: session,
       geometry: () => session.streamGeometry,
@@ -303,7 +328,9 @@ export function GliffTab({ host, tab }: TabProps) {
         setCaptured(value);
         if (value) setWasCaptured(true);
       },
+      onSuperLatch: setSuperOn,
     });
+    input.setRightAltSuper(rightAltSuperRef.current);
     input.attach();
     session.setClipboardEnabled(clipboardOnRef.current);
     live.current = { session, surface, input };
@@ -326,6 +353,56 @@ export function GliffTab({ host, tab }: TabProps) {
       headless: liveScreen === "headless",
       showLocalPointer: value,
     });
+  };
+
+  /**
+   * A screen or keyboard change while connected: reconnect with it at once,
+   * unless it changes nothing. A bad monitor name is shown, not applied.
+   */
+  const applyLive = (choices: LaunchChoices) => {
+    if (!activeRef.current) {
+      setLaunchError(null);
+      return;
+    }
+    const plan = planLaunch(choices, hostSettings);
+    if (!plan.ok) {
+      setLaunchError(t("tab.badOutput"));
+      return;
+    }
+    setLaunchError(null);
+    if (launchKey(plan.options, plan.keymap) === applied.current) return;
+    connect(choices);
+  };
+
+  const changeScreen = (value: ScreenPick) => {
+    setScreenPick(value);
+    // A monitor waits for its name (Enter, Apply or leaving the field).
+    if (value === "output" && !outputName.trim()) return;
+    applyLive({ screen: value, outputName, keyboard: keyboardPick });
+  };
+
+  const changeKeyboard = (value: KeyboardPick) => {
+    setKeyboardPick(value);
+    applyLive({ screen: screenPick, outputName, keyboard: value });
+  };
+
+  const applyMonitor = (force: boolean) => {
+    if (!force && !outputName.trim()) return;
+    applyLive({ screen: "output", outputName, keyboard: keyboardPick });
+  };
+
+  const toggleSuper = () => {
+    const current = live.current;
+    if (!current) return;
+    // Straight back to the desktop, so the next key goes with Super.
+    current.surface.inputElement.focus({ preventScroll: true });
+    current.input.setSuperLatch(!current.input.superLatched);
+  };
+
+  const toggleRightAltSuper = (value: boolean) => {
+    setRightAltSuper(value);
+    storeFlag(RIGHT_ALT_SUPER_KEY, value);
+    live.current?.input.setRightAltSuper(value);
   };
 
   const toggleClipboard = (value: boolean) => {
@@ -401,6 +478,23 @@ export function GliffTab({ host, tab }: TabProps) {
           {checking ? t("tab.checking") : t("tab.check")}
         </Button>
         <Button
+          variant={superOn ? "default" : "outline"}
+          size="sm"
+          className={
+            superOn
+              ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
+              : undefined
+          }
+          aria-pressed={superOn}
+          title={t(superOn ? "session.super.on" : "session.super.hint")}
+          disabled={phase !== "streaming"}
+          // Keep focus on the desktop: no focus moves to the button.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={toggleSuper}
+        >
+          {t("session.super.label")}
+        </Button>
+        <Button
           variant="outline"
           size="sm"
           aria-expanded={showOptions}
@@ -412,7 +506,11 @@ export function GliffTab({ host, tab }: TabProps) {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => live.current?.session.disconnect()}
+            onClick={() => {
+              // Let go of held keys (and the Super latch) before the Bye.
+              live.current?.input.releaseAll();
+              live.current?.session.disconnect();
+            }}
           >
             {t("tab.disconnect")}
           </Button>
@@ -420,7 +518,7 @@ export function GliffTab({ host, tab }: TabProps) {
           <Button
             size="sm"
             disabled={!hostId || !Number.isInteger(hostNumber)}
-            onClick={connect}
+            onClick={() => connect()}
           >
             {t("tab.connect")}
           </Button>
@@ -432,139 +530,189 @@ export function GliffTab({ host, tab }: TabProps) {
           data-testid="gliff-options"
           className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto rounded border border-border p-2"
         >
-          <div className="flex flex-wrap items-end gap-2">
-            <SelectField
-              className="min-w-52"
-              label={t("session.screen.label")}
-              value={screenPick}
-              disabled={active}
-              onChange={(value) => setScreenPick(value as ScreenPick)}
-              options={[
-                {
-                  value: "host",
-                  label: t("session.screen.host", { value: hostScreenLabel }),
-                },
-                { value: "focused", label: t("settings.host.screen.focused") },
-                {
-                  value: "headless",
-                  label: t("settings.host.screen.headless"),
-                },
-                { value: "output", label: t("settings.host.screen.output") },
-              ]}
-            />
-            {screenPick === "output" && (
-              <TextField
-                className="w-40"
-                label={t("settings.host.outputName.label")}
-                placeholder={t("settings.host.outputName.placeholder")}
-                value={outputName}
-                disabled={active}
-                mono
-                onChange={setOutputName}
+          <section
+            aria-label={t("session.options.screenGroup")}
+            className="flex flex-col gap-2"
+          >
+            <h3 className="text-xs font-semibold text-muted-foreground">
+              {t("session.options.screenGroup")}
+            </h3>
+            <div className="flex flex-wrap items-end gap-2">
+              <SelectField
+                className="min-w-52"
+                label={t("session.screen.label")}
+                value={screenPick}
+                onChange={(value) => changeScreen(value as ScreenPick)}
+                options={[
+                  {
+                    value: "host",
+                    label: t("session.screen.host", { value: hostScreenLabel }),
+                  },
+                  {
+                    value: "focused",
+                    label: t("settings.host.screen.focused"),
+                  },
+                  {
+                    value: "headless",
+                    label: t("settings.host.screen.headless"),
+                  },
+                  { value: "output", label: t("settings.host.screen.output") },
+                ]}
               />
-            )}
-            <SelectField
-              className="min-w-44"
-              label={t("session.keyboard.label")}
-              value={keyboardPick}
-              disabled={active}
-              onChange={(value) => setKeyboardPick(value)}
-              options={[
-                {
-                  value: "host",
-                  label: t("session.keyboard.host", {
-                    value: hostKeyboardLabel,
-                  }),
-                },
-                { value: "remote", label: t("session.keyboard.remote") },
-                ...KEYBOARD_LAYOUTS.map((layout) => ({
-                  value: layout,
-                  label: layout,
-                })),
-              ]}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t("session.options.hint")}
-          </p>
-          {plannedHeadless && (
-            <SwitchRow
-              label={t("session.pointer.toggle")}
-              description={t("session.pointer.hint")}
-              checked={showLocalPointer}
-              onChange={toggleLocalPointer}
-            />
-          )}
-          <SwitchRow
-            label={t("session.stats.toggle")}
-            checked={showStats}
-            onChange={setShowStats}
-          />
-          <SwitchRow
-            label={t("session.clipboard.toggle")}
-            description={t("session.clipboard.hint")}
-            checked={clipboardOn}
-            onChange={toggleClipboard}
-          />
-          {clipboardOn && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={phase !== "streaming"}
-                onClick={() => void sendClipboard()}
-              >
-                {t("session.clipboard.send")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={phase !== "streaming" || !remoteText}
-                onClick={() => live.current?.session.requestClipboard("text")}
-              >
-                {t("session.clipboard.get")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={phase !== "streaming" || !remoteImageOffered}
-                onClick={() => live.current?.session.requestClipboard("image")}
-              >
-                {t("session.clipboard.getImage")}
-              </Button>
-              {clipboardMsg === "session.clipboard.ready" && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const text = pendingText.current;
-                    if (text !== null) void writeLocal(text);
+              {screenPick === "output" && (
+                <div
+                  className="flex items-end gap-1"
+                  data-testid="gliff-monitor"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    applyMonitor(true);
+                  }}
+                  onBlur={(e) => {
+                    // Leaving the name field (not for the Apply button).
+                    if (e.currentTarget.contains(e.relatedTarget as Node)) {
+                      return;
+                    }
+                    applyMonitor(false);
                   }}
                 >
-                  {t("session.clipboard.copy")}
-                </Button>
-              )}
-              {clipboardMsg && (
-                <span className="text-xs text-muted-foreground">
-                  {t(clipboardMsg)}
-                </span>
-              )}
-              {received && (
-                <a
-                  className="flex items-center gap-2 text-xs underline"
-                  href={received.url}
-                  download={received.name}
-                  data-testid="gliff-received-image"
-                >
-                  <img
-                    src={received.url}
-                    alt=""
-                    className="h-10 max-w-24 rounded border border-border object-contain"
+                  <TextField
+                    className="w-40"
+                    label={t("settings.host.outputName.label")}
+                    placeholder={t("settings.host.outputName.placeholder")}
+                    value={outputName}
+                    mono
+                    onChange={setOutputName}
                   />
-                  {t("session.clipboard.download")}
-                </a>
+                  {active && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => applyMonitor(true)}
+                    >
+                      {t("session.options.apply")}
+                    </Button>
+                  )}
+                </div>
               )}
+              <SelectField
+                className="min-w-44"
+                label={t("session.keyboard.label")}
+                value={keyboardPick}
+                onChange={changeKeyboard}
+                options={[
+                  {
+                    value: "host",
+                    label: t("session.keyboard.host", {
+                      value: hostKeyboardLabel,
+                    }),
+                  },
+                  { value: "remote", label: t("session.keyboard.remote") },
+                  ...KEYBOARD_LAYOUTS.map((layout) => ({
+                    value: layout,
+                    label: layout,
+                  })),
+                ]}
+              />
             </div>
-          )}
+            <p className="text-xs text-muted-foreground">
+              {t("session.options.screenHint")}
+            </p>
+          </section>
+          <section
+            aria-label={t("session.options.liveGroup")}
+            className="flex flex-col gap-2 border-t border-border pt-2"
+          >
+            <h3 className="text-xs font-semibold text-muted-foreground">
+              {t("session.options.liveGroup")}
+            </h3>
+            <SwitchRow
+              label={t("session.rightAltSuper.toggle")}
+              description={t("session.rightAltSuper.hint")}
+              checked={rightAltSuper}
+              onChange={toggleRightAltSuper}
+            />
+            {plannedHeadless && (
+              <SwitchRow
+                label={t("session.pointer.toggle")}
+                description={t("session.pointer.hint")}
+                checked={showLocalPointer}
+                onChange={toggleLocalPointer}
+              />
+            )}
+            <SwitchRow
+              label={t("session.stats.toggle")}
+              checked={showStats}
+              onChange={setShowStats}
+            />
+            <SwitchRow
+              label={t("session.clipboard.toggle")}
+              description={t("session.clipboard.hint")}
+              checked={clipboardOn}
+              onChange={toggleClipboard}
+            />
+            {clipboardOn && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={phase !== "streaming"}
+                  onClick={() => void sendClipboard()}
+                >
+                  {t("session.clipboard.send")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={phase !== "streaming" || !remoteText}
+                  onClick={() => live.current?.session.requestClipboard("text")}
+                >
+                  {t("session.clipboard.get")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={phase !== "streaming" || !remoteImageOffered}
+                  onClick={() =>
+                    live.current?.session.requestClipboard("image")
+                  }
+                >
+                  {t("session.clipboard.getImage")}
+                </Button>
+                {clipboardMsg === "session.clipboard.ready" && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const text = pendingText.current;
+                      if (text !== null) void writeLocal(text);
+                    }}
+                  >
+                    {t("session.clipboard.copy")}
+                  </Button>
+                )}
+                {clipboardMsg && (
+                  <span className="text-xs text-muted-foreground">
+                    {t(clipboardMsg)}
+                  </span>
+                )}
+                {received && (
+                  <a
+                    className="flex items-center gap-2 text-xs underline"
+                    href={received.url}
+                    download={received.name}
+                    data-testid="gliff-received-image"
+                  >
+                    <img
+                      src={received.url}
+                      alt=""
+                      className="h-10 max-w-24 rounded border border-border object-contain"
+                    />
+                    {t("session.clipboard.download")}
+                  </a>
+                )}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
@@ -688,4 +836,9 @@ function chromaKey(chroma: ChromaMode | undefined): string {
   if (chroma === ChromaMode.Native444) return "native444";
   if (chroma === ChromaMode.Dual420) return "dual420";
   return "single420";
+}
+
+/** Compares what two launches ask the remote for. */
+function launchKey(options: object, keymap: string): string {
+  return JSON.stringify({ options, keymap });
 }

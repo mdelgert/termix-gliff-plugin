@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Axis } from "../../../src/shared/gliff/types";
 import {
   InputController,
+  KEY_LEFTMETA,
   type InputSink,
 } from "../../../src/frontend/player/input";
 import type { StreamGeometry } from "../../../src/frontend/player/geometry";
@@ -19,6 +20,7 @@ let calls: unknown[][];
 let sink: InputSink;
 let input: InputController;
 let captures: boolean[];
+let latches: boolean[];
 let lockFeature: boolean;
 let geometry: StreamGeometry | null;
 let timers: Array<() => void>;
@@ -38,6 +40,7 @@ beforeEach(() => {
     }) as DOMRect;
   calls = [];
   captures = [];
+  latches = [];
   lockFeature = true;
   geometry = GEOMETRY;
   timers = [];
@@ -54,6 +57,7 @@ beforeEach(() => {
     geometry: () => geometry,
     wantsLocks: () => lockFeature,
     onCapture: (c) => captures.push(c),
+    onSuperLatch: (l) => latches.push(l),
     setTimeout: (fn) => (timers.push(fn), timers.length),
     clearTimeout: () => {},
   });
@@ -323,5 +327,187 @@ describe("wheel", () => {
     const e = wheel({ deltaY: 0 });
     expect(e.defaultPrevented).toBe(true);
     expect(calls).toEqual([]);
+  });
+});
+
+const keys = () => calls.filter((c) => c[0] === "key");
+const KEY_LEFTALT = 56;
+const KEY_RIGHTALT = 100;
+const KEY_ENTER = 28;
+
+describe("Super latch (toolbar button)", () => {
+  it("holds remote Super until clicked again", () => {
+    input.setSuperLatch(true);
+    expect(input.superLatched).toBe(true);
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    // A second "on" is not a second press.
+    input.setSuperLatch(true);
+    expect(keys()).toHaveLength(1);
+    input.setSuperLatch(false);
+    expect(input.superLatched).toBe(false);
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+    input.setSuperLatch(false);
+    expect(keys()).toHaveLength(2);
+    expect(latches).toEqual([true, false]);
+  });
+
+  it("combines with the next key on the desktop", () => {
+    input.setSuperLatch(true);
+    el.focus();
+    key("keydown", "Enter");
+    key("keyup", "Enter");
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_ENTER, true],
+      ["key", KEY_ENTER, false],
+    ]);
+    expect(input.superLatched).toBe(true);
+  });
+
+  it("shares remote Super with the physical key without double presses", () => {
+    el.focus();
+    key("keydown", "MetaLeft");
+    input.setSuperLatch(true);
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    // Letting go of the physical key keeps the latch's hold.
+    key("keyup", "MetaLeft");
+    expect(keys()).toHaveLength(1);
+    input.setSuperLatch(false);
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+
+    // The other way round: the latch goes first, the key still holds.
+    calls = [];
+    input.setSuperLatch(true);
+    key("keydown", "MetaLeft");
+    input.setSuperLatch(false);
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    key("keyup", "MetaLeft");
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+  });
+
+  it("is let go on window blur, canvas blur and detach", () => {
+    input.setSuperLatch(true);
+    window.dispatchEvent(new Event("blur"));
+    expect(input.superLatched).toBe(false);
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+    expect(latches).toEqual([true, false]);
+
+    el.focus();
+    input.setSuperLatch(true);
+    el.blur();
+    expect(input.superLatched).toBe(false);
+    expect(latches).toEqual([true, false, true, false]);
+
+    input.setSuperLatch(true);
+    input.releaseAll();
+    expect(input.superLatched).toBe(false);
+
+    input.setSuperLatch(true);
+    input.detach();
+    expect(input.superLatched).toBe(false);
+    expect(latches.at(-1)).toBe(false);
+    const downs = keys().filter((c) => c[2] === true).length;
+    const ups = keys().filter((c) => c[2] === false).length;
+    expect(downs).toBe(ups);
+  });
+
+  it("does not report a latch that was never on", () => {
+    el.focus();
+    key("keydown", "KeyA");
+    window.dispatchEvent(new Event("blur"));
+    expect(latches).toEqual([]);
+  });
+});
+
+describe("Right Alt sends Super", () => {
+  it("sends Right Alt as itself while off", () => {
+    el.focus();
+    key("keydown", "AltRight");
+    key("keyup", "AltRight");
+    expect(keys()).toEqual([
+      ["key", KEY_RIGHTALT, true],
+      ["key", KEY_RIGHTALT, false],
+    ]);
+  });
+
+  it("sends Super for Right Alt, keeping it from the browser", () => {
+    input.setRightAltSuper(true);
+    el.focus();
+    const down = key("keydown", "AltRight");
+    expect(down.defaultPrevented).toBe(true);
+    const repeat = key("keydown", "AltRight", { repeat: true });
+    expect(repeat.defaultPrevented).toBe(true);
+    const up = key("keyup", "AltRight");
+    expect(up.defaultPrevented).toBe(true);
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+    // Left Alt is untouched.
+    key("keydown", "AltLeft");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTALT, true]);
+  });
+
+  it("shares remote Super with the physical key and the latch", () => {
+    input.setRightAltSuper(true);
+    el.focus();
+    key("keydown", "AltRight");
+    key("keydown", "MetaLeft");
+    input.setSuperLatch(true);
+    key("keyup", "AltRight");
+    key("keyup", "MetaLeft");
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    input.setSuperLatch(false);
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+  });
+
+  it("lets go when switched off while Right Alt is held", () => {
+    input.setRightAltSuper(true);
+    el.focus();
+    key("keydown", "AltRight");
+    input.setRightAltSuper(false);
+    expect(keys()).toEqual([
+      ["key", KEY_LEFTMETA, true],
+      ["key", KEY_LEFTMETA, false],
+    ]);
+    // The late release sends nothing more; the next press is Right Alt.
+    key("keyup", "AltRight");
+    expect(keys()).toHaveLength(2);
+    key("keydown", "AltRight");
+    key("keyup", "AltRight");
+    expect(keys().slice(2)).toEqual([
+      ["key", KEY_RIGHTALT, true],
+      ["key", KEY_RIGHTALT, false],
+    ]);
+  });
+
+  it("lets go when switched on while Right Alt is held", () => {
+    el.focus();
+    key("keydown", "AltRight");
+    input.setRightAltSuper(true);
+    key("keyup", "AltRight");
+    expect(keys()).toEqual([
+      ["key", KEY_RIGHTALT, true],
+      ["key", KEY_RIGHTALT, false],
+    ]);
+  });
+
+  it("lets go of a remapped Right Alt on window blur", () => {
+    input.setRightAltSuper(true);
+    el.focus();
+    key("keydown", "AltRight");
+    window.dispatchEvent(new Event("blur"));
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+    key("keyup", "AltRight");
+    expect(keys()).toHaveLength(2);
   });
 });

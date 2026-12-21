@@ -7,7 +7,9 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.2.0: stable.** Adds screen modes (a private headless screen or a chosen monitor, per host or per
+**1.2.1: stable.** Adds a toolbar **Super** button and a **Right Alt sends Super** option (for desktops, like
+Hyprland, that keep the real Super key), and lets you change screen and keyboard while connected (the tab
+reconnects on its own). 1.2.0 added screen modes (a private headless screen or a chosen monitor, per host or per
 session), 4:4:4 colour (Dual420) where the browser can show it, pictures on the clipboard, non-US keyboard
 layouts and a tidier, HiDPI-exact player. 1.1.0 added the per-host gliff section in Edit Host and the gliff
 connect button on host rows (see below). Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,

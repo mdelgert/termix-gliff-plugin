@@ -6,6 +6,13 @@
  *
  * Auto-repeat keydowns are not forwarded: the player does not advertise the
  * `client-repeat` feature, so the server repeats held keys itself.
+ *
+ * Remote keys are held by *source*: a physical key (its `KeyboardEvent.code`)
+ * or the toolbar's Super latch. Several sources can hold the same remote key
+ * (physical Super, Right Alt remapped to Super and the latch all hold
+ * KEY_LEFTMETA); the remote sees one press when the first source takes it
+ * and one release when the last lets go. Window blur, canvas blur and
+ * detach let go of every source, the latch included.
  */
 
 import { Axis } from "../../shared/gliff/types.js";
@@ -42,14 +49,26 @@ export interface InputOptions {
   wantsLocks(): boolean;
   /** Keyboard capture started or ended. */
   onCapture?(captured: boolean): void;
+  /** The Super latch went on or off (also when released for safety). */
+  onSuperLatch?(latched: boolean): void;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
 }
 
 const WHEEL_STOP_MS = 150;
 
+/** Linux KEY_LEFTMETA: the remote's Super key. */
+export const KEY_LEFTMETA = 125;
+
+/** The source name of the toolbar's Super latch. */
+const LATCH = "latch:super";
+
 export class InputController {
-  private readonly pressedKeys = new Set<number>();
+  /** Remote key held by each source. */
+  private readonly sources = new Map<string, number>();
+  /** How many sources hold each remote key. */
+  private readonly holders = new Map<number, number>();
+  private rightAltSuper = false;
   private readonly pressedButtons = new Set<number>();
   private readonly wheel: WheelState = { x: 0, y: 0 };
   private wheelAxes = new Set<Axis>();
@@ -62,6 +81,32 @@ export class InputController {
 
   get captured(): boolean {
     return this._captured;
+  }
+
+  /** Whether the toolbar's Super latch holds remote Super. */
+  get superLatched(): boolean {
+    return this.sources.has(LATCH);
+  }
+
+  /**
+   * Holds (or lets go of) remote Super for the toolbar button, whatever
+   * else is holding it. Works without keyboard capture.
+   */
+  setSuperLatch(on: boolean): void {
+    if (on === this.superLatched) return;
+    if (on) this.hold(LATCH, KEY_LEFTMETA);
+    else this.letGo(LATCH);
+    this.o.onSuperLatch?.(on);
+  }
+
+  /**
+   * Right Alt sends Super instead. Changing it while Right Alt is held lets
+   * go of what that press holds, so nothing stays down.
+   */
+  setRightAltSuper(on: boolean): void {
+    if (on === this.rightAltSuper) return;
+    this.rightAltSuper = on;
+    this.letGo("AltRight");
   }
 
   attach(): void {
@@ -104,10 +149,16 @@ export class InputController {
     this.setCaptured(false);
   }
 
-  /** Releases every key and button the remote thinks is down. */
+  /**
+   * Releases every key and button the remote thinks is down, the Super
+   * latch included.
+   */
   releaseAll(): void {
-    for (const key of this.pressedKeys) this.o.sink.key(key, false);
-    this.pressedKeys.clear();
+    const latched = this.superLatched;
+    for (const key of this.holders.keys()) this.o.sink.key(key, false);
+    this.holders.clear();
+    this.sources.clear();
+    if (latched) this.o.onSuperLatch?.(false);
     for (const button of this.pressedButtons) this.o.sink.button(button, false);
     this.pressedButtons.clear();
   }
@@ -158,18 +209,45 @@ export class InputController {
     }
     // An input method is composing: its keys are not physical presses.
     if (e.isComposing) return;
-    const keycode = evdevKey(e.code);
+    const keycode =
+      e.code === "AltRight" && this.rightAltSuper
+        ? KEY_LEFTMETA
+        : evdevKey(e.code);
     if (keycode === undefined) return;
+    // Also keeps a remapped Right Alt from opening the browser's menus.
     e.preventDefault();
     e.stopPropagation();
     if (pressed) {
-      if (e.repeat || this.pressedKeys.has(keycode)) return;
+      if (e.repeat || this.sources.has(e.code)) return;
       this.sendLocks(e);
-      this.pressedKeys.add(keycode);
-      this.o.sink.key(keycode, true);
-    } else if (this.pressedKeys.delete(keycode)) {
-      this.o.sink.key(keycode, false);
+      this.hold(e.code, keycode);
+    } else {
+      // Releases what the press held, even if the remap changed since.
+      this.letGo(e.code);
     }
+  }
+
+  /** `source` holds `keycode`; the remote hears it if nothing held it yet. */
+  private hold(source: string, keycode: number): void {
+    if (this.sources.has(source)) return;
+    this.sources.set(source, keycode);
+    const count = (this.holders.get(keycode) ?? 0) + 1;
+    this.holders.set(keycode, count);
+    if (count === 1) this.o.sink.key(keycode, true);
+  }
+
+  /** `source` lets go; the remote hears it once nothing holds the key. */
+  private letGo(source: string): void {
+    const keycode = this.sources.get(source);
+    if (keycode === undefined) return;
+    this.sources.delete(source);
+    const count = (this.holders.get(keycode) ?? 1) - 1;
+    if (count > 0) {
+      this.holders.set(keycode, count);
+      return;
+    }
+    this.holders.delete(keycode);
+    this.o.sink.key(keycode, false);
   }
 
   private position(e: MouseEvent): { x: number; y: number } | null {

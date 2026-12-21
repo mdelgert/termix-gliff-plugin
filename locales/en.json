@@ -116,7 +116,10 @@
     },
     "options": {
       "toggle": "Options",
-      "hint": "Screen and keyboard apply when you connect. Host default follows this host's gliff section in Edit Host."
+      "screenGroup": "Screen and keyboard",
+      "screenHint": "Host default follows this host's gliff section in Edit Host. A change while connected reconnects on its own.",
+      "liveGroup": "Takes effect at once",
+      "apply": "Apply"
     },
     "screen": {
       "label": "Screen",
@@ -130,6 +133,15 @@
     "pointer": {
       "toggle": "Show local pointer",
       "hint": "On a private headless screen the picture already shows the remote pointer, so your own is hidden. Turn this on to see both: yours moves with no delay, the remote's trails it."
+    },
+    "super": {
+      "label": "Super",
+      "hint": "Hold Super on the remote. Click, then press a key (Return, Space, 1–9…) for a remote shortcut. Click again to let go.",
+      "on": "Super is held on the remote. Click to let go."
+    },
+    "rightAltSuper": {
+      "toggle": "Right Alt sends Super",
+      "hint": "For when your own desktop keeps the Super key: press Right Alt to use Super on the remote."
     }
   },
   "settings": {

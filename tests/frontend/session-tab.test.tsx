@@ -16,6 +16,7 @@ import {
 import type { PluginManifest } from "@termix-ssh/plugin-sdk/manifest";
 import * as plugin from "../../src/frontend/index";
 import { setApp } from "../../src/frontend/runtime";
+import { protocol } from "../../src/frontend/protocol";
 import manifestJson from "../../manifest.json";
 import locales from "../../locales/en.json";
 import { ChromaMode, Codec, VideoPipeline } from "../../src/shared/gliff/types";
@@ -509,5 +510,341 @@ describe("session tab", () => {
     expect(sockets[0].controls[0]).toMatchObject({
       options: { output: "auto" },
     });
+  });
+});
+
+// -- 1.2.1: Super button, Right Alt sends Super, live session settings -----
+
+const STREAM_SCRIPT = (): ClientSessionEvent[][] => [
+  [
+    {
+      type: "ready",
+      helloAck: {
+        type: "HelloAck",
+        version: 1,
+        session: { headless: false, output: "DP-1" },
+        outputs: [],
+        features: [],
+      },
+    },
+    {
+      type: "streamConfig",
+      config: {
+        type: "StreamConfig",
+        codec: Codec.H264,
+        chroma: ChromaMode.Single420,
+        pipeline: VideoPipeline.Gpu,
+        width: 1280,
+        height: 720,
+        scaleMilli: 1000,
+        extradata: new Uint8Array(),
+        viewWidth: 1280,
+        viewHeight: 720,
+        fpsCap: 60,
+      },
+    },
+  ],
+  [
+    {
+      type: "video",
+      frame: {
+        type: "VideoFrame",
+        frameId: 1,
+        ptsUs: 0,
+        keyframe: true,
+        damage: [],
+        dataLen: KEYFRAME.length,
+        auxLen: 0,
+      },
+      data: KEYFRAME,
+      aux: new Uint8Array(),
+    },
+  ],
+];
+
+/** Every client session's options, and every client message sent. */
+let sessionOptions: Array<Record<string, unknown>>;
+let sentMsgs: Array<Record<string, unknown>>;
+
+function stubStreaming() {
+  stubWebCodecs();
+  sessionOptions = [];
+  sentMsgs = [];
+  vi.spyOn(protocol, "encodeClientFrame").mockImplementation((msg) => {
+    sentMsgs.push(msg as unknown as Record<string, unknown>);
+    return new Uint8Array();
+  });
+  stubClientSession((options) => {
+    sessionOptions.push(options as unknown as Record<string, unknown>);
+    const script = STREAM_SCRIPT();
+    let ready = false;
+    return {
+      get ready() {
+        return ready;
+      },
+      hello: () => new Uint8Array([1]),
+      receive: () => {
+        const events = script.shift() ?? [];
+        if (events.some((e) => e.type === "ready")) ready = true;
+        return { events, send: [] };
+      },
+    };
+  });
+}
+
+/** Plays socket `index` up to streaming. */
+async function stream(index: number) {
+  await waitFor(() => expect(sockets.length).toBeGreaterThan(index));
+  const socket = sockets[index]!;
+  socket.open();
+  socket.control({ type: "status", phase: "relaying" });
+  socket.binary(new Uint8Array([1]));
+  socket.binary(new Uint8Array([2]));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(
+      locales.status.streaming,
+    ),
+  );
+  return socket;
+}
+
+async function connectAndStream() {
+  stubStreaming();
+  await renderHostTab();
+  fireEvent.click(
+    await screen.findByRole("button", { name: locales.tab.connect }),
+  );
+  return stream(0);
+}
+
+const superButton = () =>
+  screen.getByRole("button", {
+    name: locales.session.super.label,
+  }) as HTMLButtonElement;
+const canvas = () =>
+  screen.getByTestId("gliff-video-area").querySelector("canvas")!;
+const metaKeys = () =>
+  sentMsgs.filter((m) => m.type === "Key" && m.keycode === 125);
+
+describe("session tab: Super button", () => {
+  it("is off and disabled until the stream plays", async () => {
+    stubStreaming();
+    await renderHostTab();
+    expect(superButton().disabled).toBe(true);
+    expect(superButton().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: locales.tab.connect }));
+    await stream(0);
+    expect(superButton().disabled).toBe(false);
+    expect(superButton().title).toBe(locales.session.super.hint);
+  });
+
+  it("latches Super on the remote and back off, keeping focus on the desktop", async () => {
+    await connectAndStream();
+    // Pressing the button does not move focus away from the desktop.
+    expect(fireEvent.mouseDown(superButton())).toBe(false);
+    fireEvent.click(superButton());
+    expect(superButton().getAttribute("aria-pressed")).toBe("true");
+    expect(superButton().title).toBe(locales.session.super.on);
+    expect(document.activeElement).toBe(canvas());
+    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
+
+    // The next key goes straight to the remote, with Super held.
+    fireEvent.keyDown(canvas(), { code: "Enter" });
+    expect(sentMsgs.filter((m) => m.type === "Key").at(-1)).toEqual({
+      type: "Key",
+      keycode: 28,
+      pressed: true,
+    });
+    fireEvent.keyUp(canvas(), { code: "Enter" });
+
+    fireEvent.click(superButton());
+    expect(superButton().getAttribute("aria-pressed")).toBe("false");
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+    expect(document.activeElement).toBe(canvas());
+  });
+
+  it("lets go of Super when the window loses focus", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton());
+    window.dispatchEvent(new Event("blur"));
+    await waitFor(() =>
+      expect(superButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(metaKeys().at(-1)).toEqual({
+      type: "Key",
+      keycode: 125,
+      pressed: false,
+    });
+  });
+
+  it("lets go of Super before disconnecting", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton());
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.tab.disconnect }),
+    );
+    const types = sentMsgs.map((m) =>
+      m.type === "Key" ? `Key${m.pressed ? "+" : "-"}` : m.type,
+    );
+    expect(types.indexOf("Key-")).toBeGreaterThan(-1);
+    expect(types.indexOf("Key-")).toBeLessThan(types.indexOf("Bye"));
+    await waitFor(() =>
+      expect(superButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(superButton().disabled).toBe(true);
+  });
+
+  it("lets go of Super when the stream drops", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton());
+    sockets[0]!.drop();
+    await waitFor(() =>
+      expect(superButton().getAttribute("aria-pressed")).toBe("false"),
+    );
+    expect(superButton().disabled).toBe(true);
+  });
+});
+
+describe("session tab: Right Alt sends Super", () => {
+  it("is a live switch in Options, remembered for next time", async () => {
+    await connectAndStream();
+    const panel = await openOptions();
+    const live = within(panel).getByRole("region", {
+      name: locales.session.options.liveGroup,
+    });
+    const toggle = within(live).getByRole("switch", {
+      name: locales.session.rightAltSuper.toggle,
+    });
+    canvas().focus();
+    fireEvent.keyDown(canvas(), { code: "AltRight" });
+    fireEvent.keyUp(canvas(), { code: "AltRight" });
+    expect(metaKeys()).toEqual([]);
+
+    fireEvent.click(toggle);
+    expect(localStorage.getItem("gliff.rightAltSuper")).toBe("1");
+    canvas().focus();
+    const down = fireEvent.keyDown(canvas(), { code: "AltRight" });
+    expect(down).toBe(false); // default prevented: no browser Alt menus
+    fireEvent.keyUp(canvas(), { code: "AltRight" });
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+    // Live: no reconnect.
+    expect(sockets).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(localStorage.getItem("gliff.rightAltSuper")).toBe("0");
+  });
+});
+
+describe("session tab: live screen and keyboard", () => {
+  afterEach(() => localStorage.clear());
+
+  it("keeps screen and keyboard unlocked while connected, grouped apart from live switches", async () => {
+    await connectAndStream();
+    const panel = await openOptions();
+    const settings = within(panel).getByRole("region", {
+      name: locales.session.options.screenGroup,
+    });
+    const boxes = within(settings).getAllByRole("combobox");
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) {
+      expect((box as HTMLButtonElement).disabled).toBe(false);
+    }
+    expect(
+      within(settings).getByText(locales.session.options.screenHint),
+    ).toBeTruthy();
+    const live = within(panel).getByRole("region", {
+      name: locales.session.options.liveGroup,
+    });
+    for (const name of [
+      locales.session.rightAltSuper.toggle,
+      locales.session.stats.toggle,
+      locales.session.clipboard.toggle,
+    ]) {
+      expect(within(live).getByRole("switch", { name })).toBeTruthy();
+    }
+  });
+
+  it("reconnects at once with a new screen", async () => {
+    await connectAndStream();
+    await openOptions();
+    await pick(0, locales.settings.host.screen.headless);
+    await waitFor(() => expect(sockets).toHaveLength(2));
+    expect(sockets[0]!.closed).toBeDefined();
+    expect(sentMsgs.some((m) => m.type === "Bye")).toBe(true);
+    const next = await stream(1);
+    expect(next.controls[0]).toEqual({
+      type: "open",
+      v: 1,
+      hostId: 7,
+      options: { headless: true },
+    });
+  });
+
+  it("reconnects at once with a new keyboard layout", async () => {
+    await connectAndStream();
+    await openOptions();
+    await pick(1, "de");
+    await waitFor(() => expect(sockets).toHaveLength(2));
+    await stream(1);
+    expect(sessionOptions).toHaveLength(2);
+    expect(sessionOptions[1]!.keymap).toContain("pc+de+inet(evdev)");
+    expect(sessionOptions[0]!.keymap ?? "").toBe("");
+  });
+
+  it("does not reconnect for a keyboard change while not connected", async () => {
+    stubStreaming();
+    await renderHostTab();
+    await openOptions();
+    await pick(1, "fr");
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("applies a monitor only once a valid name is given", async () => {
+    await connectAndStream();
+    await openOptions();
+    await pick(0, locales.settings.host.screen.output);
+    // No name yet: nothing happens.
+    expect(sockets).toHaveLength(1);
+    const name = await screen.findByPlaceholderText(
+      locales.settings.host.outputName.placeholder,
+    );
+    fireEvent.change(name, { target: { value: "D" } });
+    fireEvent.change(name, { target: { value: "DP 1;" } });
+    // Typing alone never reconnects.
+    expect(sockets).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.session.options.apply }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      locales.tab.badOutput,
+    );
+    expect(sockets).toHaveLength(1);
+
+    // Enter applies a valid name.
+    fireEvent.change(name, { target: { value: "HDMI-A-1" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(sockets).toHaveLength(2));
+    const second = await stream(1);
+    expect(second.controls[0]).toMatchObject({
+      options: { output: "HDMI-A-1" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Leaving the field applies a changed name; the same name again does not.
+    const field = await screen.findByPlaceholderText(
+      locales.settings.host.outputName.placeholder,
+    );
+    fireEvent.focusOut(field);
+    expect(sockets).toHaveLength(2);
+    fireEvent.change(field, { target: { value: "DP-2" } });
+    fireEvent.focusOut(field);
+    await waitFor(() => expect(sockets).toHaveLength(3));
+    const third = await stream(2);
+    expect(third.controls[0]).toMatchObject({ options: { output: "DP-2" } });
   });
 });

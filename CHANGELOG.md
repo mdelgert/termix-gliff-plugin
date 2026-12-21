@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.1
+
+Polish for using Super when your own desktop keeps the Super key, and no more disconnecting to change
+settings. No new capabilities.
+
+### Added
+
+- A **Super** button in the session toolbar, usable while the stream plays. Click it to hold Super on the remote
+  (the button turns solid and outlined), then press Return, Space, 1–9 or any key for a remote shortcut; click
+  again to let go. Focus stays on the remote desktop, so the next key goes straight there. Super is let go on
+  its own when you disconnect, when the stream ends or drops, when the browser window loses focus, or when you
+  click outside the desktop
+- **Right Alt sends Super** in Options: Right Alt works as Super on the remote, and the browser no longer sees
+  it as Alt. It takes effect at once and is remembered in this browser
+
+### Changed
+
+- Screen, Monitor name and Keyboard layout in Options stay usable while connected. Changing Screen or Keyboard
+  layout reconnects on its own with the new choice; a monitor name is applied with Enter, **Apply** or by
+  leaving the field, and only when it is valid
+- Options is split into **Screen and keyboard** (reconnects to apply) and **Takes effect at once** (Right Alt
+  sends Super, Show local pointer, stats, clipboard)
+
+### Fixed
+
+- Physical Super, Right Alt as Super and the Super button share one remote Super key: letting go of one never
+  releases the others, and the remote always ends with it up
+- Held keys are let go before Disconnect sends its goodbye, so the remote gets the releases
+
 ## 1.2.0
 
 Screen modes, a tidier player and more of upstream gliff: a private headless screen or a chosen monitor per
