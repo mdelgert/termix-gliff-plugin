@@ -7,7 +7,7 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.0.0: stable.** Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
+**1.0.1: stable.** Tested end to end on a Termix server against a live Omarchy Hyprland desktop: Check host,
 Connect, live H.264 video decoded with WebCodecs, and keyboard and mouse input. It includes Check host, the
 SSH-to-WebSocket relay (`/plugin-ws/gliff/session`) and the in-browser player (keyboard, mouse, cursor,
 reconnect, stats, opt-in text clipboard). Capabilities: `ui:surface`, `network:serve`, `hosts:read`,

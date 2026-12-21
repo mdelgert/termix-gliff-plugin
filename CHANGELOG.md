@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1
+
+No changes to the plugin itself. This is the first release signed with this repo's own key and listed in
+its custom Termix registry, `https://raw.githubusercontent.com/mdelgert/termix-gliff-plugin/registry/index.json`
+(key fingerprint `656af649afc42603`). See the README's "Install from Custom Registry".
+
+### Added
+
+- Releases are signed with the repo's own Ed25519 key, published as a `.tmxplug.sig` asset next to the
+  `.tmxplug`
+- The Release workflow rebuilds the custom registry index (`index.json` on the `registry` branch) after
+  every release, listing each signed release with its sha256, signature, size and capabilities
+
 ## 1.0.0
 
 First stable release. Tested end to end on a Termix server (Docker) against a live Omarchy Hyprland desktop:

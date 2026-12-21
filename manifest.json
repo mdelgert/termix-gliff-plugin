@@ -1,7 +1,7 @@
 {
   "id": "gliff",
   "name": "gliff",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "gliff (Hyprland remote desktop over SSH) sessions in the Termix browser UI: H.264 video, keyboard and mouse, streamed through Termix's own SSH connection.",
   "author": {
     "name": "Matthew Elgert"
