@@ -2,7 +2,7 @@ gliff for Termix opens a [gliff](https://github.com/omacom/gliff) remote desktop
 
 ## Status
 
-Version 1.2.4 removes the Fullscreen button (Termix's plugin frame may not go fullscreen). 1.2.3 made the **Super** button one-shot (below) and removed the 1.2.2 Super remap. 1.2.1 added the **Super** button, and lets you change screen and keyboard while connected. 1.2.0 added screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
+Version 1.2.5 adds double-click to lock the **Super** button on (below). 1.2.4 removed the Fullscreen button (Termix's plugin frame may not go fullscreen). 1.2.3 made the **Super** button one-shot (below) and removed the 1.2.2 Super remap. 1.2.1 added the **Super** button, and lets you change screen and keyboard while connected. 1.2.0 added screen modes (a private headless screen or one chosen monitor), 4:4:4 colour where your browser can show it, pictures on the clipboard and keyboard layouts other than US. 1.1.0 added a per-host gliff section in Edit Host and a gliff button on host rows. 1.0.0, the first stable release, was tested end to end on Termix against a live Omarchy Hyprland desktop: Check host, Connect, live H.264 video and keyboard and mouse input.
 
 Not tested against a live host yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump host, the first connection to a host whose key Termix has not trusted, and the 1.2.0 additions (headless screen, 4:4:4 colour, picture clipboard, keyboard layouts). They follow upstream gliff's own client and are covered by tests.
 
@@ -59,7 +59,11 @@ These choices apply to every session to that host while gliff is on for it, wher
 
 ### Super key
 
-Your own desktop (Hyprland, GNOME and others) usually keeps the Super key before the browser sees it. Use the **Super** button in the toolbar while the stream plays: click it once and it turns solid; Super is now down on the remote. Press your shortcut key straight away (focus stays on the remote desktop): W, Return, Space, 1–9... The remote gets Super + that key, and Super lets go right after it. Shift, Ctrl, Alt or Super pressed first keep it waiting, so Super + Shift + 2 works. Click **Super** again to cancel. It also lets go on its own when you disconnect, when the stream ends or drops, when the browser window loses focus, on Shift+Escape, or when you click outside the desktop. It works together with a physical Super key: the remote gets one press and one release.
+Your own desktop (Hyprland, GNOME and others) usually keeps the Super key before the browser sees it. Use the **Super** button in the toolbar while the stream plays: click it once and it turns solid; Super is now down on the remote. Press your shortcut key straight away (focus stays on the remote desktop): W, Return, Space, 1–9... The remote gets Super + that key, and Super lets go right after it. Shift, Ctrl, Alt or Super pressed first keep it waiting, so Super + Shift + 2 works. Click **Super** again to cancel.
+
+To hold Super across several keys (hop workspaces 1, 2, 3, or close several windows), **double-click** **Super** instead: it shows a lock icon and Super stays down until you click it once more. The tooltip sums it up: click once for one-shot Super, double-click to lock Super on, click again to release.
+
+Either way, Super also lets go on its own when you disconnect, when the stream ends or drops, when the browser window loses focus, on Shift+Escape, or when you click outside the desktop. It works together with a physical Super key: the remote gets one press and one release.
 
 Browser shortcuts such as Ctrl+W still belong to the browser: Termix's plugin frame cannot go fullscreen or lock the keyboard.
 

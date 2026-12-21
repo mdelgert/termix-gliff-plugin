@@ -136,8 +136,9 @@
     },
     "super": {
       "label": "Super",
-      "hint": "Click once, then press a key to send Super + key (e.g. W, Return, 1–9). Releases automatically.",
-      "on": "Super is armed: press a key to send Super + key. Click again to cancel."
+      "hint": "Click once for one-shot Super, double-click to lock Super on. Click again to release.",
+      "on": "Super is armed for one key (e.g. W, Return, 1–9), then releases. Double-click to lock, click to cancel.",
+      "locked": "Super is locked on. Click to release."
     }
   },
   "settings": {

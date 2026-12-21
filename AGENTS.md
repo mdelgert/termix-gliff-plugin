@@ -78,7 +78,7 @@ file per theme scoped under `.<id>`). A theme only plugin has no `src/`: just `m
 Keep this section current when the plugin changes: what it does, how it is put together, decisions that
 aren't obvious from the code, and anything that has bitten you before.
 
-- What it does (1.2.4): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
+- What it does (1.2.5): one tab type `gliff` behind `gliff.use`, opened from a host action / host context
   menu (host-bound) or the rail (host picker). Per host: `contributes.settings.host` (enableKey
   `enableGliff`, fields `video` auto/gpu/cpu and `lowBandwidth`; keys and parsing in
   `src/shared/gliff/host-settings.ts`). Hosts with it on get the `gliff-connect` host action (kind `connect`,
@@ -99,7 +99,8 @@ aren't obvious from the code, and anything that has bitten you before.
   pointer unless "Show local pointer" (localStorage `gliff.showLocalPointer`). 1.2.1: `InputController`
   holds remote keys by source (a `KeyboardEvent.code` or the toolbar latch) with a count per evdev key, so
   physical Super and the toolbar's one-shot Super (`setSuperLatch`; 1.2.3: let go after the first
-  non-modifier key's release, modifiers keep it armed) share KEY_LEFTMETA. The 1.2.1/1.2.2 Super remap was
+  non-modifier key's release, modifiers keep it armed; 1.2.5: `setSuperLock` locks it, the tab maps a click's
+  `detail >= 2` to lock so the first click's one-shot becomes the lock without a second press) share KEY_LEFTMETA. The 1.2.1/1.2.2 Super remap was
   removed in 1.2.3 (Right Ctrl/Alt/Menu clash with Ctrl+W and Omarchy bindings); the tab clears its old
   localStorage keys (`src/frontend/retired-settings.ts` `forgetRetiredSettings`). 1.2.3's Fullscreen button
   (with `navigator.keyboard.lock()`) was removed in 1.2.4: Termix's sandboxed plugin frame refuses

@@ -7,7 +7,7 @@ It is not affiliated with the Termix team or with the gliff authors.
 
 ## Status
 
-**1.2.4: stable.** 1.2.4 removes the Fullscreen button (Termix's plugin frame may not go fullscreen). 1.2.3
+**1.2.5: stable.** 1.2.5 adds double-click to lock the toolbar **Super** button on. 1.2.4 removed the Fullscreen button (Termix's plugin frame may not go fullscreen). 1.2.3
 made the toolbar **Super** button one-shot (click, then press a key) and removed the Super remap. 1.2.1
 added a toolbar **Super** button (for desktops, like
 Hyprland, that keep the real Super key), and lets you change screen and keyboard while connected (the tab

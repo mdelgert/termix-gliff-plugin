@@ -17,6 +17,8 @@
  * Modifier presses (Shift, Ctrl, Alt, Super) leave it armed; the first
  * other key is sent with Super held, and Super is let go right after that
  * key's release. So Super+W, Super+Return and Super+Shift+2 all work.
+ * Locked Super (a double click) holds it across any number of keys until
+ * cancelled; the same safety releases let go of it.
  */
 
 import { Axis } from "../../shared/gliff/types.js";
@@ -55,6 +57,8 @@ export interface InputOptions {
   onCapture?(captured: boolean): void;
   /** The Super latch went on or off (also when released for safety). */
   onSuperLatch?(latched: boolean): void;
+  /** The toolbar Super changed between off, one-shot and locked. */
+  onSuperMode?(mode: SuperMode): void;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
 }
@@ -63,6 +67,9 @@ const WHEEL_STOP_MS = 150;
 
 /** Linux KEY_LEFTMETA: the remote's Super key. */
 export const KEY_LEFTMETA = 125;
+
+/** The toolbar Super: off, armed for one key, or locked on. */
+export type SuperMode = "off" | "oneShot" | "locked";
 
 /** The source name of the toolbar's one-shot Super. */
 const LATCH = "latch:super";
@@ -90,6 +97,7 @@ export class InputController {
   private readonly holders = new Map<number, number>();
   /** The key sent with a one-shot Super; Super goes when it is released. */
   private oneShotKey: string | null = null;
+  private superLock = false;
   private readonly pressedButtons = new Set<number>();
   private readonly wheel: WheelState = { x: 0, y: 0 };
   private wheelAxes = new Set<Axis>();
@@ -104,9 +112,30 @@ export class InputController {
     return this._captured;
   }
 
-  /** Whether the toolbar's one-shot Super is armed (holds remote Super). */
+  /** Whether the toolbar Super (one-shot or locked) holds remote Super. */
   get superLatched(): boolean {
     return this.sources.has(LATCH);
+  }
+
+  get superMode(): SuperMode {
+    if (!this.superLatched) return "off";
+    return this.superLock ? "locked" : "oneShot";
+  }
+
+  /**
+   * Locks the toolbar Super on until cancelled. From one-shot (the first
+   * click of a double click) Super is already down, so nothing is sent
+   * again; it just stops waiting for a key.
+   */
+  setSuperLock(): void {
+    if (this.superMode === "locked") return;
+    this.oneShotKey = null;
+    this.superLock = true;
+    if (!this.superLatched) {
+      this.hold(LATCH, KEY_LEFTMETA);
+      this.o.onSuperLatch?.(true);
+    }
+    this.o.onSuperMode?.("locked");
   }
 
   /**
@@ -117,9 +146,11 @@ export class InputController {
   setSuperLatch(on: boolean): void {
     if (on === this.superLatched) return;
     this.oneShotKey = null;
+    this.superLock = false;
     if (on) this.hold(LATCH, KEY_LEFTMETA);
     else this.letGo(LATCH);
     this.o.onSuperLatch?.(on);
+    this.o.onSuperMode?.(on ? "oneShot" : "off");
   }
 
   attach(): void {
@@ -169,10 +200,14 @@ export class InputController {
   releaseAll(): void {
     const latched = this.superLatched;
     this.oneShotKey = null;
+    this.superLock = false;
     for (const key of this.holders.keys()) this.o.sink.key(key, false);
     this.holders.clear();
     this.sources.clear();
-    if (latched) this.o.onSuperLatch?.(false);
+    if (latched) {
+      this.o.onSuperLatch?.(false);
+      this.o.onSuperMode?.("off");
+    }
     for (const button of this.pressedButtons) this.o.sink.button(button, false);
     this.pressedButtons.clear();
   }
@@ -234,6 +269,7 @@ export class InputController {
       // The key a one-shot Super goes with.
       if (
         this.superLatched &&
+        !this.superLock &&
         this.oneShotKey === null &&
         !MODIFIER_CODES.has(e.code)
       ) {

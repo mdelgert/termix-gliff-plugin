@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.5
+
+No new capabilities.
+
+### Added
+
+- **Double-click the Super button to lock Super on.** It stays down across any number of keys (hop workspaces
+  1, 2, 3 or close several windows) until you click the button again; a lock icon and a solid, outlined button
+  show it. A single click is still one-shot Super. A lock is also released on disconnect, when the stream ends
+  or drops, when the browser window loses focus, on Shift+Escape or when you click outside the desktop. A
+  double click presses Super once (the second click turns the first click's one-shot into the lock), and a
+  double click on a locked button just releases it
+
 ## 1.2.4
 
 No new capabilities.

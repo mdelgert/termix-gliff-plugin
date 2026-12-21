@@ -21,6 +21,7 @@ let sink: InputSink;
 let input: InputController;
 let captures: boolean[];
 let latches: boolean[];
+let modes: string[];
 let lockFeature: boolean;
 let geometry: StreamGeometry | null;
 let timers: Array<() => void>;
@@ -41,6 +42,7 @@ beforeEach(() => {
   calls = [];
   captures = [];
   latches = [];
+  modes = [];
   lockFeature = true;
   geometry = GEOMETRY;
   timers = [];
@@ -58,6 +60,7 @@ beforeEach(() => {
     wantsLocks: () => lockFeature,
     onCapture: (c) => captures.push(c),
     onSuperLatch: (l) => latches.push(l),
+    onSuperMode: (m) => modes.push(m),
     setTimeout: (fn) => (timers.push(fn), timers.length),
     clearTimeout: () => {},
   });
@@ -514,6 +517,100 @@ describe("one-shot Super (toolbar button)", () => {
     key("keydown", "KeyA");
     window.dispatchEvent(new Event("blur"));
     expect(latches).toEqual([]);
+  });
+});
+
+describe("locked Super (double click)", () => {
+  const tap = (code: string) => {
+    key("keydown", code);
+    key("keyup", code);
+  };
+
+  it("turns the first click's one-shot into a lock without pressing again", () => {
+    el.focus();
+    input.setSuperLatch(true);
+    input.setSuperLock();
+    expect(input.superMode).toBe("locked");
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    expect(modes).toEqual(["oneShot", "locked"]);
+    expect(latches).toEqual([true]);
+    input.setSuperLock();
+    expect(modes).toHaveLength(2);
+  });
+
+  it("locks straight from off with one press", () => {
+    input.setSuperLock();
+    expect(input.superMode).toBe("locked");
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    expect(latches).toEqual([true]);
+    expect(modes).toEqual(["locked"]);
+  });
+
+  it("holds Super across any number of keys until released", () => {
+    el.focus();
+    input.setSuperLock();
+    tap("Digit1");
+    tap("Digit2");
+    key("keydown", "ShiftLeft");
+    tap("KeyQ");
+    key("keyup", "ShiftLeft");
+    expect(input.superMode).toBe("locked");
+    expect(keys().filter((k) => k[1] === KEY_LEFTMETA)).toEqual([
+      ["key", KEY_LEFTMETA, true],
+    ]);
+    input.setSuperLatch(false);
+    expect(input.superMode).toBe("off");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+    expect(modes.at(-1)).toBe("off");
+    // Armed afresh after a lock: one-shot again.
+    input.setSuperLatch(true);
+    tap("KeyW");
+    expect(input.superMode).toBe("off");
+  });
+
+  it("a key pressed while one-shot was armed does not end the lock", () => {
+    el.focus();
+    input.setSuperLatch(true);
+    key("keydown", "KeyW");
+    input.setSuperLock();
+    key("keyup", "KeyW");
+    expect(input.superMode).toBe("locked");
+  });
+
+  it("is let go on window blur, canvas blur, Shift+Escape and detach", () => {
+    input.setSuperLock();
+    window.dispatchEvent(new Event("blur"));
+    expect(input.superMode).toBe("off");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
+    expect(modes).toEqual(["locked", "off"]);
+
+    el.focus();
+    input.setSuperLock();
+    el.blur();
+    expect(input.superMode).toBe("off");
+
+    el.focus();
+    input.setSuperLock();
+    key("keydown", "Escape", { shiftKey: true });
+    expect(input.superMode).toBe("off");
+
+    input.setSuperLock();
+    input.detach();
+    expect(input.superMode).toBe("off");
+    const downs = keys().filter((c) => c[2] === true).length;
+    const ups = keys().filter((c) => c[2] === false).length;
+    expect(downs).toBe(ups);
+  });
+
+  it("shares remote Super with the physical key", () => {
+    el.focus();
+    input.setSuperLock();
+    key("keydown", "MetaLeft");
+    input.setSuperLatch(false);
+    // Physical Super still holds it.
+    expect(keys()).toEqual([["key", KEY_LEFTMETA, true]]);
+    key("keyup", "MetaLeft");
+    expect(keys().at(-1)).toEqual(["key", KEY_LEFTMETA, false]);
   });
 });
 

@@ -747,6 +747,111 @@ describe("session tab: Super button", () => {
   });
 });
 
+describe("session tab: Super lock (double click)", () => {
+  /** A double click as the browser sends it: two clicks, then dblclick. */
+  const doubleClick = (el: HTMLElement) => {
+    fireEvent.click(el, { detail: 1 });
+    fireEvent.click(el, { detail: 2 });
+    fireEvent.doubleClick(el, { detail: 2 });
+  };
+  const tap = (code: string) => {
+    fireEvent.keyDown(canvas(), { code });
+    fireEvent.keyUp(canvas(), { code });
+  };
+
+  it("explains single and double click in its tooltip", async () => {
+    await connectAndStream();
+    expect(superButton().title).toBe(locales.session.super.hint);
+    expect(superButton().getAttribute("data-super")).toBe("off");
+  });
+
+  it("locks Super on with a double click, pressing it once", async () => {
+    await connectAndStream();
+    doubleClick(superButton());
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("locked"),
+    );
+    expect(superButton().getAttribute("aria-pressed")).toBe("true");
+    expect(superButton().title).toBe(locales.session.super.locked);
+    expect(screen.getByTestId("gliff-super-lock")).toBeTruthy();
+    expect(document.activeElement).toBe(canvas());
+    expect(metaKeys()).toEqual([{ type: "Key", keycode: 125, pressed: true }]);
+
+    // Workspace hopping: Super stays down across keys.
+    tap("Digit1");
+    tap("Digit2");
+    tap("Digit3");
+    expect(metaKeys()).toHaveLength(1);
+    expect(superButton().getAttribute("data-super")).toBe("locked");
+
+    // One click releases at once.
+    fireEvent.click(superButton(), { detail: 1 });
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("off"),
+    );
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+    expect(screen.queryByTestId("gliff-super-lock")).toBeNull();
+    expect(document.activeElement).toBe(canvas());
+  });
+
+  it("a single click is still one-shot", async () => {
+    await connectAndStream();
+    fireEvent.click(superButton(), { detail: 1 });
+    expect(superButton().getAttribute("data-super")).toBe("oneShot");
+    tap("KeyW");
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("off"),
+    );
+    expect(metaKeys()).toHaveLength(2);
+  });
+
+  it("a double click on a locked button just releases it", async () => {
+    await connectAndStream();
+    doubleClick(superButton());
+    doubleClick(superButton());
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("off"),
+    );
+    expect(metaKeys()).toEqual([
+      { type: "Key", keycode: 125, pressed: true },
+      { type: "Key", keycode: 125, pressed: false },
+    ]);
+  });
+
+  it("releases a lock when the window loses focus", async () => {
+    await connectAndStream();
+    doubleClick(superButton());
+    window.dispatchEvent(new Event("blur"));
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("off"),
+    );
+    expect(metaKeys().at(-1)).toEqual({
+      type: "Key",
+      keycode: 125,
+      pressed: false,
+    });
+  });
+
+  it("releases a lock before disconnecting", async () => {
+    await connectAndStream();
+    doubleClick(superButton());
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.tab.disconnect }),
+    );
+    const types = sentMsgs.map((m) =>
+      m.type === "Key" ? `Key${m.pressed ? "+" : "-"}` : m.type,
+    );
+    expect(types.indexOf("Key-")).toBeGreaterThan(-1);
+    expect(types.indexOf("Key-")).toBeLessThan(types.indexOf("Bye"));
+    await waitFor(() =>
+      expect(superButton().getAttribute("data-super")).toBe("off"),
+    );
+  });
+});
+
 describe("session tab: Super remap removed", () => {
   afterEach(() => localStorage.clear());
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 import {
   useHosts,
   usePluginApi,
@@ -40,7 +41,7 @@ import {
   dualRenderingSupported,
 } from "./player/dual-renderer.js";
 import { errorText } from "./player/errors.js";
-import { InputController } from "./player/input.js";
+import { InputController, type SuperMode } from "./player/input.js";
 import { GliffSession } from "./player/session.js";
 import { openRelaySocket } from "./player/socket.js";
 import { Surface } from "./player/surface.js";
@@ -120,7 +121,9 @@ export function GliffTab({ host, tab }: TabProps) {
   const [showLocalPointer, setShowLocalPointer] = useState(() =>
     storedFlag(LOCAL_POINTER_KEY),
   );
-  const [superOn, setSuperOn] = useState(false);
+  const [superMode, setSuperMode] = useState<SuperMode>("off");
+  /** The last click released a lock: its double click's second half waits. */
+  const superUnlocked = useRef(false);
   const [liveScreen, setLiveScreen] = useState<ScreenChoice | null>(null);
   const [captured, setCaptured] = useState(false);
   const [wasCaptured, setWasCaptured] = useState(false);
@@ -258,7 +261,7 @@ export function GliffTab({ host, tab }: TabProps) {
     setRemoteText(false);
     setRemoteImageOffered(false);
     setClipboardMsg(null);
-    setSuperOn(false);
+    setSuperMode("off");
     setLiveScreen(plan.screen);
     pendingText.current = null;
 
@@ -330,7 +333,7 @@ export function GliffTab({ host, tab }: TabProps) {
         setCaptured(value);
         if (value) setWasCaptured(true);
       },
-      onSuperLatch: setSuperOn,
+      onSuperMode: setSuperMode,
     });
     input.attach();
     session.setClipboardEnabled(clipboardOnRef.current);
@@ -392,12 +395,26 @@ export function GliffTab({ host, tab }: TabProps) {
     applyLive({ screen: "output", outputName, keyboard: keyboardPick });
   };
 
-  const toggleSuper = () => {
+  /**
+   * One click arms one-shot Super (or releases whatever is on); the second
+   * click of a double click turns the one-shot the first click armed into
+   * a lock, without pressing Super again. A double click that starts by
+   * releasing a lock just releases it.
+   */
+  const clickSuper = (clicks: number) => {
     const current = live.current;
     if (!current) return;
     // Straight back to the desktop, so the next key goes with Super.
     current.surface.inputElement.focus({ preventScroll: true });
-    current.input.setSuperLatch(!current.input.superLatched);
+    const input = current.input;
+    if (clicks >= 2) {
+      if (superUnlocked.current) return;
+      input.setSuperLock();
+      return;
+    }
+    const mode = input.superMode;
+    superUnlocked.current = mode === "locked";
+    input.setSuperLatch(mode === "off");
   };
 
   const toggleClipboard = (value: boolean) => {
@@ -473,20 +490,30 @@ export function GliffTab({ host, tab }: TabProps) {
           {checking ? t("tab.checking") : t("tab.check")}
         </Button>
         <Button
-          variant={superOn ? "default" : "outline"}
+          variant={superMode === "off" ? "outline" : "default"}
           size="sm"
           className={
-            superOn
-              ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
-              : undefined
+            superMode === "off"
+              ? undefined
+              : "ring-2 ring-primary ring-offset-1 ring-offset-background"
           }
-          aria-pressed={superOn}
-          title={t(superOn ? "session.super.on" : "session.super.hint")}
+          aria-pressed={superMode !== "off"}
+          data-super={superMode}
+          title={t(
+            superMode === "locked"
+              ? "session.super.locked"
+              : superMode === "oneShot"
+                ? "session.super.on"
+                : "session.super.hint",
+          )}
           disabled={phase !== "streaming"}
           // Keep focus on the desktop: no focus moves to the button.
           onMouseDown={(e) => e.preventDefault()}
-          onClick={toggleSuper}
+          onClick={(e) => clickSuper(e.detail)}
         >
+          {superMode === "locked" && (
+            <Lock aria-hidden="true" data-testid="gliff-super-lock" />
+          )}
           {t("session.super.label")}
         </Button>
         <Button
