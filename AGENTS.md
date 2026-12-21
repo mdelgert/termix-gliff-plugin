@@ -114,6 +114,14 @@ aren't obvious from the code, and anything that has bitten you before.
 - There are no tables, so `migrations/` does not exist and `migrations --check` reports nothing to do.
   Run `npm run migrations` only if a phase adds `src/backend/tables.ts`.
 - `npm run validate` checks `dist/`, so run `npm run build` first or it reports missing bundles.
+- Custom registry: `.github/workflows/release.yml` keeps the template's `release` job untouched (registry
+  provenance is pinned to it) and adds `update-registry`, which runs `scripts/build-registry-index.mjs` and
+  force-pushes `index.json` alone to the orphan `registry` branch. Only releases with a `.tmxplug.sig` are
+  listed; the key's public half and id are in `scripts/registry/config.json`, the private half only in the
+  `TERMIX_PLUGIN_SIGNING_KEY` secret. Changing the key breaks every install from the registry (Termix never
+  follows a key change). gliff needs Termix >=26.11.2, so its versions go in the index's `gated` list, as the
+  official sync does. Workflow changes must reach `main` before a release: the release job's token can't
+  push `.github/workflows` changes.
 - Plugin id `gliff` was checked as unused in Termix-Registry `official/index.json` and
   `community/index.json` on 2026-12-20 (see `docs/research-notes.md`). The id can never change after the
   first release.

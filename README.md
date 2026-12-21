@@ -17,6 +17,32 @@ Planned after 1.0 (see [PLAN.md](PLAN.md) Phase 4 and 5): testing the CPU encode
 untrusted-host-key path; better non-US keyboard layouts; gliff's 4:4:4 colour (Dual420); and golden protocol
 fixtures captured from the real Rust encoder (today's are derived by hand from upstream's layout).
 
+## Install from Custom Registry
+
+This repo publishes its own signed Termix plugin registry. Add it once and Termix lists gliff under
+**Plugins → Browse** and offers updates when a new version is released.
+
+- Registry URL: `https://raw.githubusercontent.com/mdelgert/termix-gliff-plugin/registry/index.json`
+- Signing key fingerprint (key id): `656af649afc42603`
+- Public key: `KbGkvjgZs/LM2EjnEEdtZRMv3Xm8O1dg8cR74KYGpUA=`
+
+As a Termix admin (Termix 26.11.2 or newer):
+
+1. Open **Plugins → Registries → Add registry**.
+2. Paste the registry URL and click **Check**.
+3. Confirm Termix shows the key fingerprint `656af649afc42603`. If it shows anything else, stop: the index
+   was not signed by this repo's key.
+4. Click **Trust and add**.
+5. Install **gliff** from **Plugins → Browse**.
+
+A plugin only updates from the registry it was installed from. If you installed gliff from a file, or later
+from the Termix community registry, it does not pick up updates from this one (and the reverse); uninstall
+it and install it again from the registry you want to follow.
+
+The index lives on the orphan `registry` branch. The Release workflow rebuilds it after every release
+(`scripts/build-registry-index.mjs`): it lists each release that has a `.tmxplug` and a `.tmxplug.sig`
+signed with this key, so v1.0.0, which has no `.sig`, is not listed. Termix caches the index for 15 minutes.
+
 ## How it works
 
 gliff's native client is a GTK app that runs `ssh host gliff-server --stdio` and speaks a small framed CBOR
@@ -70,15 +96,17 @@ Follows the Termix plugin rules ([releasing](https://docs.termix.site/develop/re
 
 - Semver, betas `X.Y.Z-beta.N`. Work on `dev-X.Y.Z` branches from `main`; `main` changes only when a stable
   release merges.
-- The Release workflow (`.github/workflows/release.yml`, kept as the template ships it) is run by hand:
-  stable, beta or dry-run. Releases are immutable; no secrets needed; it records build provenance and prints
-  the `sha256`.
+- The Release workflow (`.github/workflows/release.yml`) is run by hand: stable, beta or dry-run. Its
+  `release` job is the template's, unchanged: it records build provenance, prints the `sha256` and signs
+  the file with the `TERMIX_PLUGIN_SIGNING_KEY` secret (the `.sig` asset). An added `update-registry` job
+  then rebuilds the custom registry index on the `registry` branch. Releases are immutable.
 - A community listing needs a public repo with an open source license, passing test/typecheck/validate/build,
   an unused id, and a PR to Termix-Registry adding `community/plugins/gliff.json`, followed by an automated
   check, an AI security review and a human review.
 
-Releases are published on GitHub by the Release workflow, with build provenance. The plugin is not
-submitted to the Termix community registry; that happens only when the maintainer decides.
+Releases are published on GitHub by the Release workflow, with build provenance. 1.0.0 was submitted to
+the Termix community registry in
+[Termix-SSH/Termix-Registry#66](https://github.com/Termix-SSH/Termix-Registry/pull/66) (in review).
 
 ## License
 

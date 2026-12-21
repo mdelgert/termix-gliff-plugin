@@ -16,9 +16,16 @@ Not tested yet: gliff-server's CPU encoder (`--video cpu`), hosts behind a jump 
 
 A browser with WebCodecs H.264 decoding: a recent Chrome, Edge, or Safari, or Firefox 130 or newer. If it is missing, the tab says so.
 
+## Install from the custom registry
+
+As a Termix admin: **Plugins → Registries → Add registry**, paste
+`https://raw.githubusercontent.com/mdelgert/termix-gliff-plugin/registry/index.json`, click **Check**,
+confirm the key fingerprint is `656af649afc42603`, click **Trust and add**, then install **gliff** from
+**Plugins → Browse**. A plugin only updates from the registry it was installed from.
+
 ## Open a session
 
-1. Install the plugin (Plugins, Install from file, with developer mode on). Using it needs the **Use gliff** permission, which admins and users get by default, and connect access to the host.
+1. Install the plugin. The easiest way is this repo's custom registry (below), so Termix offers updates; Plugins, Install from file, with developer mode on, also works. Using it needs the **Use gliff** permission, which admins and users get by default, and connect access to the host.
 2. Choose **Open in gliff** on a host (or in its context menu), or open the gliff tab from the sidebar and pick a host.
 3. Optionally click **Check host** to confirm `gliff-server` is installed.
 4. Click **Connect**. The status line goes through Connecting, Starting gliff-server, Negotiating the stream, then Connected.
